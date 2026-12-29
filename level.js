@@ -23,6 +23,11 @@ export const LEVELS = [
     accent: "#2ef2e2",
     pattern: "checker",
     coralNodes: [],
+    currents: [
+      { col: 2, row: 2, dir: "right" },
+      { col: 3, row: 2, dir: "right" },
+      { col: 9, row: 4, dir: "left" },
+    ],
     regions: [
       {
         id: "R1",
@@ -56,6 +61,13 @@ export const LEVELS = [
     accent: "#ff6f61",
     pattern: "diagonal",
     coralNodes: [],
+    currents: [
+      { col: 2, row: 1, dir: "right" },
+      { col: 5, row: 3, dir: "right" },
+      { col: 6, row: 3, dir: "right" },
+      { col: 9, row: 5, dir: "left" },
+      { col: 2, row: 5, dir: "up" },
+    ],
     regions: [
       {
         id: "R1",
@@ -101,6 +113,12 @@ export const LEVELS = [
     accent: "#a855f7",
     pattern: "dots",
     coralNodes: [],
+    currents: [
+      { col: 3, row: 3, dir: "up" },
+      { col: 8, row: 3, dir: "down" },
+      { col: 5, row: 0, dir: "right" },
+      { col: 6, row: 6, dir: "left" },
+    ],
     regions: [
       {
         id: "R1",
@@ -146,6 +164,12 @@ export const LEVELS = [
     accent: "#ffd166",
     pattern: "concentric",
     coralNodes: [],
+    currents: [
+      { col: 1, row: 3, dir: "right" },
+      { col: 6, row: 1, dir: "down" },
+      { col: 5, row: 6, dir: "right" },
+      { col: 10, row: 3, dir: "left" },
+    ],
     regions: [
       {
         id: "R1",
@@ -227,4 +251,17 @@ export function getTileType(level, col, row) {
  */
 export function isPlayableCell(level, col, row) {
   return getTileType(level, col, row) === "playable";
+}
+
+/**
+ * Returns the directional current object at (col, row), or null if none.
+ * @param {object} level
+ * @param {number} col
+ * @param {number} row
+ * @returns {{ col: number, row: number, dir: "up"|"down"|"left"|"right" } | null}
+ */
+export function getCurrentAt(level, col, row) {
+  const currents = level?.currents;
+  if (!currents) return null;
+  return currents.find((c) => c.col === col && c.row === row) || null;
 }

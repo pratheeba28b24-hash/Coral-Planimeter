@@ -12,7 +12,7 @@ import {
   gridCellToCenter,
   formatCellCoord,
 } from "./physics.js";
-import { GRID_CONFIG, LEVELS, getLevel, isPlayableCell } from "./level.js";
+import { GRID_CONFIG, LEVELS, getLevel, isPlayableCell, getCurrentAt } from "./level.js";
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -696,31 +696,71 @@ function tryMoveActiveWheel(dx, dy) {
     spawnRipple(dest.x, dest.y, w.color);
 
     // Record closed-boundary trace step
-    if (state.traceClosed) {
-      state.tracePoints = [{ col: targetCol, row: targetRow }];
-      state.traceClosed = false;
-      state.enclosedArea = 0;
-    } else if (state.tracePoints.length === 0) {
-      state.tracePoints.push({ col: targetCol, row: targetRow });
-    } else {
-      const first = state.tracePoints[0];
-      if (
-        state.tracePoints.length >= 4 &&
-        targetCol === first.col &&
-        targetRow === first.row
-      ) {
-        // Loop closed! Calculate enclosed grid area
-        state.traceClosed = true;
-        state.enclosedArea = computeGridPolygonArea(state.tracePoints);
-        checkLevelCompletion();
-      } else {
-        state.tracePoints.push({ col: targetCol, row: targetRow });
+    recordTraceStep(targetCol, targetRow);
+
+    // Apply directional underwater current effect after a brief beat
+    const current = getCurrentAt(state.currentLevel, targetCol, targetRow);
+    if (current) {
+      const dirMap = {
+        right: { dx: 1, dy: 0 },
+        left: { dx: -1, dy: 0 },
+        up: { dx: 0, dy: -1 },
+        down: { dx: 0, dy: 1 },
+      };
+      const vec = dirMap[current.dir];
+      if (vec) {
+        const pushCol = targetCol + vec.dx;
+        const pushRow = targetRow + vec.dy;
+        const canPush =
+          pushCol >= 0 &&
+          pushCol < GRID_CONFIG.cols &&
+          pushRow >= 0 &&
+          pushRow < GRID_CONFIG.rows &&
+          !(pushCol === other.col && pushRow === other.row) &&
+          isPlayableCell(state.currentLevel, pushCol, pushRow);
+
+        if (canPush) {
+          window.setTimeout(() => {
+            if (state.screen !== "playing") return;
+            if (w.col === targetCol && w.row === targetRow) {
+              w.col = pushCol;
+              w.row = pushRow;
+              w.moving = true;
+              const pushDest = gridCellToCenter(pushCol, pushRow, gridBounds);
+              spawnRipple(pushDest.x, pushDest.y, "#38bdf8");
+              recordTraceStep(pushCol, pushRow);
+            }
+          }, 180);
+        }
       }
     }
   } else {
     w.bumpTimer = 0.14;
     w.bumpDirX = dx;
     w.bumpDirY = dy;
+  }
+}
+
+function recordTraceStep(col, row) {
+  if (state.traceClosed) {
+    state.tracePoints = [{ col, row }];
+    state.traceClosed = false;
+    state.enclosedArea = 0;
+  } else if (state.tracePoints.length === 0) {
+    state.tracePoints.push({ col, row });
+  } else {
+    const first = state.tracePoints[0];
+    if (
+      state.tracePoints.length >= 4 &&
+      col === first.col &&
+      row === first.row
+    ) {
+      state.traceClosed = true;
+      state.enclosedArea = computeGridPolygonArea(state.tracePoints);
+      checkLevelCompletion();
+    } else {
+      state.tracePoints.push({ col, row });
+    }
   }
 }
 
@@ -994,8 +1034,50 @@ function drawTracePath() {
   ctx.restore();
 }
 
+function drawCurrents(time) {
+  if (state.screen !== "playing") return;
+  const currents = state.currentLevel.currents || [];
+  const angleMap = {
+    right: 0,
+    down: Math.PI / 2,
+    left: Math.PI,
+    up: -Math.PI / 2,
+  };
+
+  currents.forEach((c) => {
+    const center = gridCellToCenter(c.col, c.row, gridBounds);
+    const angle = angleMap[c.dir] ?? 0;
+
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.rotate(angle);
+
+    // Subtle glowing current lane tint
+    ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.fillRect(-gridBounds.cellSize / 2 + 2, -gridBounds.cellSize / 2 + 2, gridBounds.cellSize - 4, gridBounds.cellSize - 4);
+
+    // Animated flowing chevron arrows
+    for (let i = -1; i <= 1; i += 1) {
+      const flow = ((time * 28 + i * 14) % 34) - 17;
+      const alpha = 0.25 + 0.55 * (1 - Math.abs(flow) / 18);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${Math.max(0.15, alpha)})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(flow - 5, -7);
+      ctx.lineTo(flow + 4, 0);
+      ctx.lineTo(flow - 5, 7);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  });
+}
+
 function drawBoundaryWheels(time) {
   if (state.screen !== "playing") return;
+  drawCurrents(time);
   drawTargetOutline(time);
   drawTracePath();
   drawRipples();
