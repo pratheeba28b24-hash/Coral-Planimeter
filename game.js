@@ -46,6 +46,20 @@ const state = {
   hoveredCell: null,
   selectedCell: null,
   tracePoints: [],
+  player: {
+    col: 2,
+    row: 3,
+    renderX: 0,
+    renderY: 0,
+    facingX: 1,
+    facingY: 0,
+    moving: false,
+    moveProgress: 0,
+    bumpTimer: 0,
+    bumpDirX: 0,
+    bumpDirY: 0,
+    moveSpeed: 10, // higher = snappier interpolation between cells
+  },
 };
 
 // Pre-generated bioluminescent particles (plankton / spores)
@@ -98,9 +112,43 @@ function setScreen(nextScreen) {
   updateHud();
 }
 
+function findSpawnCell(level) {
+  // Prefer a playable tile near the left-center of the grid
+  const preferred = [
+    { col: 2, row: 3 },
+    { col: 3, row: 3 },
+    { col: 1, row: 3 },
+  ];
+  for (const pos of preferred) {
+    if (isPlayableCell(level, pos.col, pos.row)) return pos;
+  }
+  for (let row = 0; row < GRID_CONFIG.rows; row += 1) {
+    for (let col = 0; col < GRID_CONFIG.cols; col += 1) {
+      if (isPlayableCell(level, col, row)) return { col, row };
+    }
+  }
+  return { col: 0, row: 0 };
+}
+
+function resetPlayerToSpawn() {
+  const spawn = findSpawnCell(state.currentLevel);
+  const center = gridCellToCenter(spawn.col, spawn.row, gridBounds);
+  state.player.col = spawn.col;
+  state.player.row = spawn.row;
+  state.player.renderX = center.x;
+  state.player.renderY = center.y;
+  state.player.facingX = 1;
+  state.player.facingY = 0;
+  state.player.moving = false;
+  state.player.moveProgress = 0;
+  state.player.bumpTimer = 0;
+}
+
 function startLevel(levelNumber) {
   state.currentLevel = getLevel(levelNumber);
   state.tracePoints = [];
+  state.selectedCell = null;
+  resetPlayerToSpawn();
   setScreen("playing");
 }
 
@@ -504,6 +552,131 @@ function drawGridSystem(time) {
   ctx.restore();
 }
 
+function tryMovePlayer(dx, dy) {
+  if (state.screen !== "playing") return;
+
+  const targetCol = state.player.col + dx;
+  const targetRow = state.player.row + dy;
+
+  state.player.facingX = dx;
+  state.player.facingY = dy;
+
+  const inBounds =
+    targetCol >= 0 &&
+    targetCol < GRID_CONFIG.cols &&
+    targetRow >= 0 &&
+    targetRow < GRID_CONFIG.rows;
+
+  if (inBounds && isPlayableCell(state.currentLevel, targetCol, targetRow)) {
+    state.player.col = targetCol;
+    state.player.row = targetRow;
+    state.player.moving = true;
+    state.player.bumpTimer = 0;
+  } else {
+    // Subtle bump feedback when hitting a wall or decorative reef tile
+    state.player.bumpTimer = 0.14;
+    state.player.bumpDirX = dx;
+    state.player.bumpDirY = dy;
+  }
+}
+
+function updatePlayer(dt) {
+  if (state.screen !== "playing") return;
+
+  const p = state.player;
+  const target = gridCellToCenter(p.col, p.row, gridBounds);
+  const lerp = 1 - Math.exp(-p.moveSpeed * dt);
+
+  p.renderX += (target.x - p.renderX) * lerp;
+  p.renderY += (target.y - p.renderY) * lerp;
+
+  const dist = Math.hypot(target.x - p.renderX, target.y - p.renderY);
+  if (dist < 0.75) {
+    p.renderX = target.x;
+    p.renderY = target.y;
+    p.moving = false;
+  } else {
+    p.moving = true;
+  }
+
+  if (p.bumpTimer > 0) {
+    p.bumpTimer = Math.max(0, p.bumpTimer - dt);
+  }
+}
+
+function drawPlayer(time) {
+  if (state.screen !== "playing") return;
+
+  const p = state.player;
+  const bob = Math.sin(time * (p.moving ? 12 : 3.2)) * (p.moving ? 1.5 : 2.8);
+  const bumpOffset = p.bumpTimer > 0 ? Math.sin((p.bumpTimer / 0.14) * Math.PI) * 6 : 0;
+  const x = p.renderX + p.bumpDirX * bumpOffset;
+  const y = p.renderY + p.bumpDirY * bumpOffset + bob;
+  const angle = Math.atan2(p.facingY, p.facingX);
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Subtle floor ring under the player
+  ctx.beginPath();
+  ctx.arc(0, 0, 19 + (p.moving ? Math.sin(time * 16) * 2 : 0), 0, Math.PI * 2);
+  ctx.strokeStyle = p.bumpTimer > 0
+    ? "rgba(255, 123, 107, 0.75)"
+    : "rgba(46, 242, 226, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.rotate(angle);
+
+  // Glowing thruster plume when moving
+  if (p.moving) {
+    ctx.fillStyle = "rgba(46, 242, 226, 0.55)";
+    ctx.shadowColor = "#2ef2e2";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(-12, -5);
+    ctx.lineTo(-22 - Math.random() * 5, 0);
+    ctx.lineTo(-12, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Submersible / planimeter drone body
+  ctx.fillStyle = "#ff7b6b";
+  ctx.strokeStyle = "#fff1ed";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "rgba(255, 123, 107, 0.6)";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.quadraticCurveTo(6, -12, -10, -9);
+  ctx.lineTo(-14, 0);
+  ctx.lineTo(-10, 9);
+  ctx.quadraticCurveTo(6, 12, 15, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Glowing cyan visor / sensor dome
+  ctx.fillStyle = "#2ef2e2";
+  ctx.shadowColor = "#2ef2e2";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(4, 0, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Visor specular highlight
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+  ctx.beginPath();
+  ctx.arc(5.5, -1.6, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function renderScene(time) {
   drawWaterBackdrop();
   drawCausticRays(time);
@@ -513,6 +686,7 @@ function renderScene(time) {
   drawBubbles(time);
   drawParticles(time);
   drawGridSystem(time);
+  drawPlayer(time);
 }
 
 function gameLoop(timestamp) {
@@ -522,6 +696,7 @@ function gameLoop(timestamp) {
   state.lastTimestamp = timestamp;
 
   stepPhysics(state, dt);
+  updatePlayer(dt);
   renderScene(state.elapsedTime);
   if (state.screen === "playing") updateHud();
 
@@ -565,6 +740,23 @@ function bindEvents() {
     if (cell && isPlayableCell(state.currentLevel, cell.col, cell.row)) {
       state.selectedCell = cell;
     }
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (state.screen !== "playing") return;
+
+    const key = event.key.toLowerCase();
+    let dx = 0;
+    let dy = 0;
+
+    if (key === "arrowup" || key === "w") dy = -1;
+    else if (key === "arrowdown" || key === "s") dy = 1;
+    else if (key === "arrowleft" || key === "a") dx = -1;
+    else if (key === "arrowright" || key === "d") dx = 1;
+    else return;
+
+    event.preventDefault();
+    tryMovePlayer(dx, dy);
   });
 }
 
