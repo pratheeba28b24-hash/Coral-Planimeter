@@ -716,12 +716,21 @@ function getAnimatedBarrier(b, time) {
   const offset = range > 0 && speed > 0 ? Math.sin(time * speed) * range : 0;
   const colFloat = b.axis === "h" ? b.col + offset : b.col;
   const rowFloat = b.axis === "v" ? b.row + offset : b.row;
+
+  // Timed safe opening cycle
+  let isOpen = false;
+  if (b.cycle && b.openTime) {
+    const phase = time % b.cycle;
+    isOpen = phase >= b.cycle - b.openTime;
+  }
+
   return {
     colFloat,
     rowFloat,
     col: Math.round(colFloat),
     row: Math.round(rowFloat),
     side: b.side,
+    isOpen,
   };
 }
 
@@ -734,6 +743,7 @@ function isBlockedByBarrier(fromCol, fromRow, toCol, toRow) {
 
   return barriers.some((raw) => {
     const b = getAnimatedBarrier(raw, state.elapsedTime);
+    if (b.isOpen) return false; // temporary safe opening
     if (b.side === "right" && dy === 0) {
       if (dx === 1 && fromCol === b.col && fromRow === b.row) return true;
       if (dx === -1 && toCol === b.col && toRow === b.row) return true;
@@ -1349,31 +1359,43 @@ function drawTideBarriers(time) {
     }
 
     ctx.save();
-    ctx.strokeStyle = `rgba(255, 111, 97, ${pulse})`;
-    ctx.shadowColor = "rgba(255, 111, 97, 0.8)";
-    ctx.shadowBlur = 12;
-    ctx.lineWidth = 7;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+    if (b.isOpen) {
+      // Temporary safe opening visual
+      ctx.strokeStyle = "rgba(46, 242, 226, 0.38)";
+      ctx.setLineDash([4, 6]);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = `rgba(255, 111, 97, ${pulse})`;
+      ctx.shadowColor = "rgba(255, 111, 97, 0.8)";
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
 
-    // Inner calcified coral core line
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "#fff1ed";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+      // Inner calcified coral core line
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#fff1ed";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
 
-    // Glowing coral nodes at both barrier tips
-    ctx.fillStyle = "#ffd166";
-    ctx.beginPath();
-    ctx.arc(x1, y1, 3.2, 0, Math.PI * 2);
-    ctx.arc(x2, y2, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+      // Glowing coral nodes at both barrier tips
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(x1, y1, 3.2, 0, Math.PI * 2);
+      ctx.arc(x2, y2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   });
 }

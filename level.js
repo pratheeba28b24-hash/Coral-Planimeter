@@ -71,8 +71,8 @@ export const LEVELS = [
       { col: 2, row: 5, dir: "up" },
     ],
     barriers: [
-      { col: 3, row: 2, side: "right", axis: "v", range: 1, speed: 0.7 },
-      { col: 7, row: 3, side: "bottom", axis: "h", range: 1, speed: 0.6 },
+      { col: 3, row: 2, side: "right", axis: "v", range: 1, speed: 0.7, cycle: 5.0, openTime: 1.8 },
+      { col: 7, row: 3, side: "bottom", axis: "h", range: 1, speed: 0.6, cycle: 4.5, openTime: 1.6 },
     ],
     regions: [
       {
@@ -132,7 +132,7 @@ export const LEVELS = [
     unstableGroups: [
       {
         id: "U1",
-        duration: 4.5,
+        duration: 2.0,
         cells: [
           { col: 4, row: 2 },
           { col: 5, row: 2 },
@@ -140,7 +140,7 @@ export const LEVELS = [
       },
       {
         id: "U2",
-        duration: 3.8,
+        duration: 2.0,
         cells: [
           { col: 6, row: 4 },
           { col: 7, row: 4 },
@@ -148,7 +148,7 @@ export const LEVELS = [
       },
       {
         id: "U3",
-        duration: 5.0,
+        duration: 2.0,
         cells: [
           { col: 5, row: 5 },
           { col: 6, row: 5 },
@@ -156,8 +156,8 @@ export const LEVELS = [
       },
     ],
     barriers: [
-      { col: 5, row: 1, side: "bottom", axis: "h", range: 2, speed: 0.75 },
-      { col: 5, row: 3, side: "right", axis: "v", range: 1, speed: 0.8 },
+      { col: 5, row: 1, side: "bottom", axis: "h", range: 2, speed: 0.75, cycle: 4.6, openTime: 1.6 },
+      { col: 5, row: 3, side: "right", axis: "v", range: 1, speed: 0.8, cycle: 4.2, openTime: 1.5 },
     ],
     regions: [
       {
@@ -220,7 +220,7 @@ export const LEVELS = [
     unstableGroups: [
       {
         id: "U1",
-        duration: 4.0,
+        duration: 2.0,
         cells: [
           { col: 3, row: 2 },
           { col: 3, row: 3 },
@@ -228,7 +228,7 @@ export const LEVELS = [
       },
       {
         id: "U2",
-        duration: 3.5,
+        duration: 2.0,
         cells: [
           { col: 8, row: 2 },
           { col: 8, row: 3 },
@@ -236,9 +236,9 @@ export const LEVELS = [
       },
     ],
     barriers: [
-      { col: 4, row: 1, side: "right", axis: "v", range: 2, speed: 0.85 },
-      { col: 6, row: 2, side: "bottom", axis: "h", range: 1, speed: 0.7 },
-      { col: 6, row: 4, side: "right", axis: "v", range: 1, speed: 0.9 },
+      { col: 4, row: 1, side: "right", axis: "v", range: 2, speed: 0.85, cycle: 4.4, openTime: 1.5 },
+      { col: 6, row: 2, side: "bottom", axis: "h", range: 1, speed: 0.7, cycle: 5.0, openTime: 1.8 },
+      { col: 6, row: 4, side: "right", axis: "v", range: 1, speed: 0.9, cycle: 4.0, openTime: 1.4 },
     ],
     regions: [
       {
