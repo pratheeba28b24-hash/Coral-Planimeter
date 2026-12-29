@@ -23,6 +23,7 @@ const hudLevelName = document.getElementById("hud-level-name");
 const hudCell = document.getElementById("hud-cell");
 const hudArea = document.getElementById("hud-area");
 const hudTarget = document.getElementById("hud-target");
+const hudRegions = document.getElementById("hud-regions");
 const btnWheelToggle = document.getElementById("btn-wheel-toggle");
 
 const menuScreen = document.getElementById("menu-screen");
@@ -75,6 +76,7 @@ const state = {
   tracePoints: [], // array of { col, row } for closed-boundary tracing
   traceClosed: false,
   enclosedArea: 0,
+  completedRegions: [], // IDs of completed regions in current level
   activeWheel: "A", // "A" | "B"
   wheels: {
     A: createWheelNode("A", 2, 3, "#ff7b6b"),
@@ -196,9 +198,15 @@ function resetTrace() {
   updateHud();
 }
 
+function getCurrentRegion() {
+  const regions = state.currentLevel.regions || [];
+  return regions.find((r) => !state.completedRegions.includes(r.id)) || regions[0] || null;
+}
+
 function startLevel(levelNumber) {
   state.currentLevel = getLevel(levelNumber);
   state.selectedCell = null;
+  state.completedRegions = [];
   resetWheelsToSpawn();
   resetTrace();
   setScreen("playing");
@@ -246,8 +254,12 @@ function updateHud() {
       hudCell.textContent = "--";
     }
   }
+  const currentRegion = getCurrentRegion();
+  const targetValue = currentRegion ? currentRegion.targetArea : state.currentLevel.targetArea;
+  const totalRegions = (state.currentLevel.regions || []).length || 1;
   if (hudArea) hudArea.textContent = `${currentArea.toFixed(1)}`;
-  if (hudTarget) hudTarget.textContent = `${state.currentLevel.targetArea.toFixed(1)}`;
+  if (hudTarget) hudTarget.textContent = `${targetValue.toFixed(1)}`;
+  if (hudRegions) hudRegions.textContent = `${state.completedRegions.length}/${totalRegions}`;
   if (btnWheelToggle) {
     btnWheelToggle.textContent = `Wheel: ${state.activeWheel}`;
   }
@@ -528,12 +540,37 @@ function drawGridSystem(time) {
         state.selectedCell.row === row;
 
       if (playable) {
-        ctx.fillStyle = isHovered
-          ? "rgba(46, 242, 226, 0.18)"
-          : (row + col) % 2 === 0
-            ? "rgba(10, 56, 84, 0.34)"
-            : "rgba(6, 40, 62, 0.34)";
+        const pattern = level.pattern || "checker";
+        if (pattern === "diagonal") {
+          ctx.fillStyle = isHovered
+            ? "rgba(46, 242, 226, 0.2)"
+            : (row - col + 12) % 3 === 0
+              ? "rgba(255, 123, 107, 0.14)"
+              : "rgba(6, 40, 62, 0.36)";
+        } else if (pattern === "dots") {
+          ctx.fillStyle = isHovered ? "rgba(192, 132, 252, 0.2)" : "rgba(8, 34, 58, 0.42)";
+        } else if (pattern === "concentric") {
+          const distCenter = Math.abs(col - 5.5) + Math.abs(row - 3);
+          ctx.fillStyle = isHovered
+            ? "rgba(255, 209, 102, 0.2)"
+            : distCenter % 2 < 1
+              ? "rgba(14, 54, 82, 0.4)"
+              : "rgba(6, 30, 50, 0.4)";
+        } else {
+          ctx.fillStyle = isHovered
+            ? "rgba(46, 242, 226, 0.18)"
+            : (row + col) % 2 === 0
+              ? "rgba(10, 56, 84, 0.34)"
+              : "rgba(6, 40, 62, 0.34)";
+        }
         ctx.fillRect(x, y, cellSize, cellSize);
+
+        if (pattern === "dots") {
+          ctx.fillStyle = "rgba(192, 132, 252, 0.28)";
+          ctx.beginPath();
+          ctx.arc(x + cellSize / 2, y + cellSize / 2, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         // Decorative reef tile (darker with subtle diagonal hatching + coral dot)
         ctx.fillStyle = "rgba(18, 22, 42, 0.68)";
@@ -856,46 +893,70 @@ function drawWheelNode(w, isActive, time) {
 }
 
 function checkLevelCompletion() {
-  const target = state.currentLevel.targetArea;
+  const region = getCurrentRegion();
+  const target = region ? region.targetArea : state.currentLevel.targetArea;
   const tol = Math.max(0.5, target * state.currentLevel.tolerance);
   const diff = Math.abs(state.enclosedArea - target);
 
   if (diff <= tol && state.enclosedArea > 0) {
+    if (region && !state.completedRegions.includes(region.id)) {
+      state.completedRegions.push(region.id);
+    }
+
+    const totalRegions = (state.currentLevel.regions || []).length;
+    if (totalRegions > 0 && state.completedRegions.length < totalRegions) {
+      // More regions left in this level! Reset trace so player can survey the next one
+      const activeW = state.wheels[state.activeWheel];
+      spawnRipple(activeW.renderX, activeW.renderY, "#2ef2e2");
+      resetTrace();
+      return;
+    }
+
     const accuracy = Math.max(0, Math.round((1 - diff / target) * 100));
     if (completeTitle) {
       completeTitle.textContent = `Level ${state.currentLevel.id} Complete!`;
     }
     if (completeStats) {
       completeStats.textContent =
-        `Enclosed: ${state.enclosedArea.toFixed(1)} units² · Target: ${target.toFixed(1)} units² · Accuracy: ${accuracy}%`;
+        `Regions: ${state.completedRegions.length}/${totalRegions || 1} · Last Area: ${state.enclosedArea.toFixed(1)} · Accuracy: ${accuracy}%`;
     }
     setScreen("complete");
   }
 }
 
 function drawTargetOutline(time) {
-  const shape = state.currentLevel.targetShape;
-  if (!shape || shape.length < 3 || state.screen !== "playing") return;
+  if (state.screen !== "playing") return;
+  const regions = state.currentLevel.regions || [];
 
-  ctx.save();
-  ctx.beginPath();
-  shape.forEach((pt, idx) => {
-    const c = gridCellToCenter(pt.col, pt.row, gridBounds);
-    if (idx === 0) ctx.moveTo(c.x, c.y);
-    else ctx.lineTo(c.x, c.y);
+  regions.forEach((region) => {
+    const shape = region.targetShape;
+    if (!shape || shape.length < 3) return;
+    const isDone = state.completedRegions.includes(region.id);
+
+    ctx.save();
+    ctx.beginPath();
+    shape.forEach((pt, idx) => {
+      const c = gridCellToCenter(pt.col, pt.row, gridBounds);
+      if (idx === 0) ctx.moveTo(c.x, c.y);
+      else ctx.lineTo(c.x, c.y);
+    });
+    ctx.closePath();
+
+    ctx.fillStyle = isDone
+      ? "rgba(46, 242, 226, 0.18)"
+      : "rgba(46, 242, 226, 0.05)";
+    ctx.fill();
+
+    if (!isDone) {
+      ctx.setLineDash([7, 6]);
+      ctx.lineDashOffset = -time * 16;
+    }
+    ctx.strokeStyle = isDone ? "#2ef2e2" : region.color || "rgba(46, 242, 226, 0.45)";
+    ctx.lineWidth = isDone ? 2.6 : 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
   });
-  ctx.closePath();
-
-  ctx.fillStyle = "rgba(46, 242, 226, 0.06)";
-  ctx.fill();
-
-  ctx.setLineDash([7, 6]);
-  ctx.lineDashOffset = -time * 16;
-  ctx.strokeStyle = "rgba(46, 242, 226, 0.45)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
 }
 
 function drawTracePath() {
@@ -1019,7 +1080,15 @@ function bindEvents() {
         state.activeWheel = "B";
         spawnRipple(state.wheels.B.renderX, state.wheels.B.renderY, state.wheels.B.color);
       } else {
-        state.selectedCell = cell;
+        // Click-to-step if adjacent to active wheel
+        const active = state.wheels[state.activeWheel];
+        const dx = cell.col - active.col;
+        const dy = cell.row - active.row;
+        if (Math.abs(dx) + Math.abs(dy) === 1) {
+          tryMoveActiveWheel(dx, dy);
+        } else {
+          state.selectedCell = cell;
+        }
       }
     }
   });

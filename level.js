@@ -1,6 +1,6 @@
 /**
- * Coral Planimeter - Level Definitions & Grid Layouts
- * Phase 3: Defines playable vs. decorative tile maps for each reef level.
+ * Coral Planimeter - Level Definitions & Advanced Grid Layouts
+ * Phase 7: Complex layouts, multiple territory regions, and grid patterns.
  *
  * Legend for layout strings:
  *   "." = Playable survey tile
@@ -17,16 +17,25 @@ export const LEVELS = [
   {
     id: 1,
     name: "Shallow Reef",
-    subtitle: "Gentle currents & broad coral beds",
+    subtitle: "Gentle currents & single broad bed",
     targetArea: 12,
     tolerance: 0.09,
     accent: "#2ef2e2",
+    pattern: "checker",
     coralNodes: [],
-    targetShape: [
-      { col: 4, row: 2 },
-      { col: 8, row: 2 },
-      { col: 8, row: 5 },
-      { col: 4, row: 5 },
+    regions: [
+      {
+        id: "R1",
+        name: "Central Bed",
+        targetArea: 12,
+        color: "#2ef2e2",
+        targetShape: [
+          { col: 4, row: 2 },
+          { col: 8, row: 2 },
+          { col: 8, row: 5 },
+          { col: 4, row: 5 },
+        ],
+      },
     ],
     layout: [
       "DD........DD",
@@ -41,11 +50,38 @@ export const LEVELS = [
   {
     id: 2,
     name: "Twilight Shelf",
-    subtitle: "Bioluminescent arches & tighter bounds",
-    targetArea: 16,
-    tolerance: 0.06,
+    subtitle: "Twin glowing basins around a ridge",
+    targetArea: 12,
+    tolerance: 0.08,
     accent: "#ff6f61",
+    pattern: "diagonal",
     coralNodes: [],
+    regions: [
+      {
+        id: "R1",
+        name: "West Basin",
+        targetArea: 6,
+        color: "#2ef2e2",
+        targetShape: [
+          { col: 1, row: 2 },
+          { col: 4, row: 2 },
+          { col: 4, row: 4 },
+          { col: 1, row: 4 },
+        ],
+      },
+      {
+        id: "R2",
+        name: "East Basin",
+        targetArea: 6,
+        color: "#ff7b6b",
+        targetShape: [
+          { col: 7, row: 2 },
+          { col: 10, row: 2 },
+          { col: 10, row: 4 },
+          { col: 7, row: 4 },
+        ],
+      },
+    ],
     layout: [
       "DDD..DD..DDD",
       "D..........D",
@@ -59,11 +95,38 @@ export const LEVELS = [
   {
     id: 3,
     name: "Abyssal Garden",
-    subtitle: "Deep trench glow & precision tracing",
-    targetArea: 20,
-    tolerance: 0.05,
+    subtitle: "Dual trenches & narrow reef arches",
+    targetArea: 14,
+    tolerance: 0.07,
     accent: "#a855f7",
+    pattern: "dots",
     coralNodes: [],
+    regions: [
+      {
+        id: "R1",
+        name: "North Shelf",
+        targetArea: 6,
+        color: "#c084fc",
+        targetShape: [
+          { col: 4, row: 1 },
+          { col: 7, row: 1 },
+          { col: 7, row: 3 },
+          { col: 4, row: 3 },
+        ],
+      },
+      {
+        id: "R2",
+        name: "South Trench",
+        targetArea: 8,
+        color: "#2ef2e2",
+        targetShape: [
+          { col: 4, row: 4 },
+          { col: 8, row: 4 },
+          { col: 8, row: 6 },
+          { col: 4, row: 6 },
+        ],
+      },
+    ],
     layout: [
       "DDDD....DDDD",
       "DD........DD",
@@ -72,6 +135,63 @@ export const LEVELS = [
       "...DD..DD...",
       "DD........DD",
       "DDDD....DDDD",
+    ],
+  },
+  {
+    id: 4,
+    name: "Coral Labyrinth",
+    subtitle: "Complex routing across three sanctuaries",
+    targetArea: 18,
+    tolerance: 0.08,
+    accent: "#ffd166",
+    pattern: "concentric",
+    coralNodes: [],
+    regions: [
+      {
+        id: "R1",
+        name: "Upper Cove",
+        targetArea: 6,
+        color: "#ffd166",
+        targetShape: [
+          { col: 2, row: 1 },
+          { col: 5, row: 1 },
+          { col: 5, row: 3 },
+          { col: 2, row: 3 },
+        ],
+      },
+      {
+        id: "R2",
+        name: "East Gate",
+        targetArea: 6,
+        color: "#2ef2e2",
+        targetShape: [
+          { col: 7, row: 1 },
+          { col: 10, row: 1 },
+          { col: 10, row: 3 },
+          { col: 7, row: 3 },
+        ],
+      },
+      {
+        id: "R3",
+        name: "Deep Vault",
+        targetArea: 6,
+        color: "#ff7b6b",
+        targetShape: [
+          { col: 4, row: 4 },
+          { col: 7, row: 4 },
+          { col: 7, row: 6 },
+          { col: 4, row: 6 },
+        ],
+      },
+    ],
+    layout: [
+      "DD..D..D..DD",
+      "D..........D",
+      "....D..D....",
+      "............",
+      "..D......D..",
+      "D...D..D...D",
+      "DD........DD",
     ],
   },
 ];
