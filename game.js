@@ -4,8 +4,15 @@
  *          menu navigation, instructions modal, and level selection.
  */
 
-import { stepPhysics, computePolygonArea } from "./physics.js";
-import { LEVELS, getLevel } from "./level.js";
+import {
+  stepPhysics,
+  computePolygonArea,
+  computeGridBounds,
+  pixelToGridCell,
+  gridCellToCenter,
+  formatCellCoord,
+} from "./physics.js";
+import { GRID_CONFIG, LEVELS, getLevel, isPlayableCell } from "./level.js";
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -13,6 +20,7 @@ const ctx = canvas.getContext("2d");
 const hudOverlay = document.getElementById("hud-overlay");
 const hudLevel = document.getElementById("hud-level");
 const hudLevelName = document.getElementById("hud-level-name");
+const hudCell = document.getElementById("hud-cell");
 const hudArea = document.getElementById("hud-area");
 const hudTarget = document.getElementById("hud-target");
 
@@ -28,11 +36,15 @@ const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const btnCloseLevels = document.getElementById("btn-close-levels");
 const btnMenu = document.getElementById("btn-menu");
 
+const gridBounds = computeGridBounds(GRID_CONFIG, canvas.width, canvas.height);
+
 const state = {
   screen: "menu", // "menu" | "instructions" | "levels" | "playing"
   currentLevel: getLevel(1),
   elapsedTime: 0,
   lastTimestamp: 0,
+  hoveredCell: null,
+  selectedCell: null,
   tracePoints: [],
 };
 
@@ -116,6 +128,16 @@ function updateHud() {
   const currentArea = computePolygonArea(state.tracePoints);
   if (hudLevel) hudLevel.textContent = String(state.currentLevel.id);
   if (hudLevelName) hudLevelName.textContent = state.currentLevel.name;
+  if (hudCell) {
+    if (state.hoveredCell) {
+      const tag = isPlayableCell(state.currentLevel, state.hoveredCell.col, state.hoveredCell.row)
+        ? ""
+        : " (reef)";
+      hudCell.textContent = `${state.hoveredCell.coord}${tag}`;
+    } else {
+      hudCell.textContent = "--";
+    }
+  }
   if (hudArea) hudArea.textContent = currentArea.toFixed(2);
   if (hudTarget) hudTarget.textContent = state.currentLevel.targetArea.toFixed(2);
 }
@@ -367,35 +389,118 @@ function drawBubbles(time) {
   ctx.restore();
 }
 
-function drawWorkspaceGrid() {
+function drawGridSystem(time) {
   if (state.screen !== "playing") return;
-  const { width, height } = canvas;
+
+  const { cols, rows, cellSize, originX, originY, width, height } = gridBounds;
+  const level = state.currentLevel;
 
   ctx.save();
-  ctx.strokeStyle = "rgba(46, 242, 226, 0.08)";
-  ctx.lineWidth = 1;
-  const gridSize = 40;
 
-  ctx.beginPath();
-  for (let x = gridSize; x < width; x += gridSize) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-  }
-  for (let y = gridSize; y < height; y += gridSize) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-  }
-  ctx.stroke();
+  // Outer glowing grid container backdrop
+  ctx.fillStyle = "rgba(2, 18, 32, 0.56)";
+  ctx.fillRect(originX, originY, width, height);
 
-  // Subtle level indicator prompt for Phase 2
-  ctx.fillStyle = "rgba(238, 249, 252, 0.65)";
-  ctx.font = "600 18px system-ui, -apple-system, sans-serif";
+  // Render each cell differentiating playable vs. decorative areas
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = originX + col * cellSize;
+      const y = originY + row * cellSize;
+      const playable = isPlayableCell(level, col, row);
+      const isHovered =
+        state.hoveredCell &&
+        state.hoveredCell.col === col &&
+        state.hoveredCell.row === row;
+      const isSelected =
+        state.selectedCell &&
+        state.selectedCell.col === col &&
+        state.selectedCell.row === row;
+
+      if (playable) {
+        ctx.fillStyle = isHovered
+          ? "rgba(46, 242, 226, 0.18)"
+          : (row + col) % 2 === 0
+            ? "rgba(10, 56, 84, 0.34)"
+            : "rgba(6, 40, 62, 0.34)";
+        ctx.fillRect(x, y, cellSize, cellSize);
+      } else {
+        // Decorative reef tile (darker with subtle diagonal hatching + coral dot)
+        ctx.fillStyle = "rgba(18, 22, 42, 0.68)";
+        ctx.fillRect(x, y, cellSize, cellSize);
+
+        ctx.strokeStyle = "rgba(255, 123, 107, 0.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + cellSize - 6);
+        ctx.lineTo(x + cellSize - 6, y + 6);
+        ctx.stroke();
+
+        const center = gridCellToCenter(col, row, gridBounds);
+        ctx.fillStyle = level.accent;
+        ctx.globalAlpha = 0.32 + Math.sin(time * 2 + col + row) * 0.1;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // Inner cell border
+      ctx.strokeStyle = playable
+        ? "rgba(46, 242, 226, 0.2)"
+        : "rgba(255, 123, 107, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, cellSize, cellSize);
+
+      // Highlight selected / hovered cell border
+      if (isSelected) {
+        ctx.strokeStyle = "#ff7b6b";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x + 1.5, y + 1.5, cellSize - 3, cellSize - 3);
+      } else if (isHovered) {
+        ctx.strokeStyle = playable ? "#2ef2e2" : "rgba(255, 123, 107, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, cellSize - 2, cellSize - 2);
+      }
+
+      // Subtle cell coordinate label inside playable cells
+      if (playable) {
+        ctx.fillStyle = isHovered
+          ? "rgba(238, 249, 252, 0.9)"
+          : "rgba(154, 197, 216, 0.38)";
+        ctx.font = "10px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(formatCellCoord(col, row), x + 4, y + 3);
+      }
+    }
+  }
+
+  // Visible outer grid boundary
+  ctx.strokeStyle = "rgba(46, 242, 226, 0.65)";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "rgba(46, 242, 226, 0.35)";
+  ctx.shadowBlur = 10;
+  ctx.strokeRect(originX, originY, width, height);
+  ctx.shadowBlur = 0;
+
+  // Column labels (A–L) along top
+  ctx.fillStyle = "rgba(154, 197, 216, 0.85)";
+  ctx.font = "600 11px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(state.currentLevel.name, width / 2, height / 2 - 8);
+  ctx.textBaseline = "bottom";
+  for (let col = 0; col < cols; col += 1) {
+    const cx = originX + col * cellSize + cellSize / 2;
+    ctx.fillText(String.fromCharCode(65 + col), cx, originY - 6);
+  }
 
-  ctx.fillStyle = "rgba(154, 197, 216, 0.78)";
-  ctx.font = "14px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Environment ready — tracing mechanics coming in Phase 3", width / 2, height / 2 + 18);
+  // Row labels (1–7) along left
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let row = 0; row < rows; row += 1) {
+    const ry = originY + row * cellSize + cellSize / 2;
+    ctx.fillText(String(row + 1), originX - 8, ry);
+  }
+
   ctx.restore();
 }
 
@@ -407,7 +512,7 @@ function renderScene(time) {
   drawCorals(time);
   drawBubbles(time);
   drawParticles(time);
-  drawWorkspaceGrid();
+  drawGridSystem(time);
 }
 
 function gameLoop(timestamp) {
@@ -423,13 +528,44 @@ function gameLoop(timestamp) {
   window.requestAnimationFrame(gameLoop);
 }
 
+function getCanvasPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+  };
+}
+
 function bindEvents() {
   btnStart?.addEventListener("click", () => startLevel(state.currentLevel.id));
   btnLevels?.addEventListener("click", () => setScreen("levels"));
   btnInstructions?.addEventListener("click", () => setScreen("instructions"));
   btnCloseInstructions?.addEventListener("click", () => setScreen("menu"));
   btnCloseLevels?.addEventListener("click", () => setScreen("menu"));
-  btnMenu?.addEventListener("click", () => setScreen("menu"));
+  btnMenu?.addEventListener("click", () => {
+    state.hoveredCell = null;
+    state.selectedCell = null;
+    setScreen("menu");
+  });
+
+  canvas.addEventListener("mousemove", (event) => {
+    if (state.screen !== "playing") return;
+    const pt = getCanvasPoint(event);
+    state.hoveredCell = pixelToGridCell(pt.x, pt.y, gridBounds);
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    state.hoveredCell = null;
+  });
+
+  canvas.addEventListener("click", (event) => {
+    if (state.screen !== "playing") return;
+    const pt = getCanvasPoint(event);
+    const cell = pixelToGridCell(pt.x, pt.y, gridBounds);
+    if (cell && isPlayableCell(state.currentLevel, cell.col, cell.row)) {
+      state.selectedCell = cell;
+    }
+  });
 }
 
 function init() {
