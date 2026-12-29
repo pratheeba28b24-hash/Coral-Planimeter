@@ -8,30 +8,92 @@
 </head>
 <body>
   <div id="app">
-    <header class="game-header">
-      <h1>Coral Planimeter</h1>
-      <p class="subtitle">Phase 1 &mdash; Project Setup &amp; Canvas Ready</p>
-    </header>
-
     <main id="game-container" aria-label="Coral Planimeter game area">
       <canvas id="game-canvas" width="960" height="600">
         Your browser does not support the HTML5 canvas element.
       </canvas>
 
-      <div id="hud-overlay" class="hud-overlay" aria-live="polite">
-        <div class="hud-item">
-          <span class="hud-label">Level</span>
-          <span id="hud-level" class="hud-value">1</span>
+      <!-- Active Game HUD -->
+      <div id="hud-overlay" class="hud-overlay hidden" aria-live="polite">
+        <div class="hud-group">
+          <div class="hud-item">
+            <span class="hud-label">Level</span>
+            <span id="hud-level" class="hud-value">1</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Reef</span>
+            <span id="hud-level-name" class="hud-value hud-name">Shallow Reef</span>
+          </div>
         </div>
-        <div class="hud-item">
-          <span class="hud-label">Area</span>
-          <span id="hud-area" class="hud-value">0.00</span>
-        </div>
-        <div class="hud-item">
-          <span class="hud-label">Target</span>
-          <span id="hud-target" class="hud-value">0.00</span>
+
+        <div class="hud-group">
+          <div class="hud-item">
+            <span class="hud-label">Area</span>
+            <span id="hud-area" class="hud-value">0.00</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Target</span>
+            <span id="hud-target" class="hud-value">12000.00</span>
+          </div>
+          <button id="btn-menu" class="hud-btn" type="button">Menu</button>
         </div>
       </div>
+
+      <!-- Title & Main Menu Overlay -->
+      <section id="menu-screen" class="screen-overlay" aria-label="Main Menu">
+        <div class="title-badge">Bioluminescent Reef Survey</div>
+        <h1 class="game-title">Coral <span>Planimeter</span></h1>
+        <p class="game-tagline">
+          Measure glowing reef formations across the twilight zone.
+        </p>
+
+        <nav class="menu-actions" aria-label="Game menu">
+          <button id="btn-start" class="btn btn-primary" type="button">
+            Start Game
+          </button>
+          <button id="btn-levels" class="btn btn-secondary" type="button">
+            Level Selection
+          </button>
+          <button id="btn-instructions" class="btn btn-secondary" type="button">
+            Instructions
+          </button>
+        </nav>
+      </section>
+
+      <!-- Instructions Modal -->
+      <section
+        id="instructions-screen"
+        class="screen-overlay modal-backdrop hidden"
+        aria-label="Instructions"
+      >
+        <div class="modal-card">
+          <h2>How to Play</h2>
+          <ul class="instructions-list">
+            <li>Trace around the target coral formation to enclose its area.</li>
+            <li>The planimeter measures the enclosed area in real time.</li>
+            <li>Match the target area within the level tolerance to complete the survey.</li>
+            <li>Use <strong>Level Selection</strong> to explore deeper bioluminescent reefs.</li>
+          </ul>
+          <button id="btn-close-instructions" class="btn btn-primary" type="button">
+            Back to Menu
+          </button>
+        </div>
+      </section>
+
+      <!-- Level Selection Modal -->
+      <section
+        id="level-screen"
+        class="screen-overlay modal-backdrop hidden"
+        aria-label="Level Selection"
+      >
+        <div class="modal-card modal-wide">
+          <h2>Select a Reef</h2>
+          <div id="level-grid" class="level-grid"></div>
+          <button id="btn-close-levels" class="btn btn-secondary" type="button">
+            Back to Menu
+          </button>
+        </div>
+      </section>
     </main>
   </div>
 
