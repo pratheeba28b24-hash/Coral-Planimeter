@@ -25,6 +25,7 @@ const hudArea = document.getElementById("hud-area");
 const hudTarget = document.getElementById("hud-target");
 const hudRegions = document.getElementById("hud-regions");
 const hudAccuracy = document.getElementById("hud-accuracy");
+const hudMoves = document.getElementById("hud-moves");
 const btnWheelToggle = document.getElementById("btn-wheel-toggle");
 
 const menuScreen = document.getElementById("menu-screen");
@@ -81,6 +82,8 @@ const state = {
   feedbackMsg: "",
   feedbackColor: "#2ef2e2",
   feedbackTimer: 0,
+  movesUsed: 0,
+  moveBudget: 28,
   completedRegions: [], // IDs of completed regions in current level
   activeWheel: "A", // "A" | "B"
   wheels: {
@@ -218,6 +221,8 @@ function startLevel(levelNumber) {
   state.currentLevel = getLevel(levelNumber);
   state.selectedCell = null;
   state.completedRegions = [];
+  state.movesUsed = 0;
+  state.moveBudget = state.currentLevel.moveBudget || 30;
   resetWheelsToSpawn();
   resetTrace();
   setScreen("playing");
@@ -273,6 +278,11 @@ function updateHud() {
   if (hudRegions) hudRegions.textContent = `${state.completedRegions.length}/${totalRegions}`;
   if (hudAccuracy) {
     hudAccuracy.textContent = state.lastAccuracy !== null ? `${state.lastAccuracy}%` : "--";
+  }
+  if (hudMoves) {
+    const remaining = Math.max(0, state.moveBudget - state.movesUsed);
+    hudMoves.textContent = `${remaining}`;
+    hudMoves.style.color = remaining <= 5 ? "#ff7b6b" : "";
   }
   if (btnWheelToggle) {
     btnWheelToggle.textContent = `Wheel: ${state.activeWheel}`;
@@ -680,6 +690,11 @@ function toggleActiveWheel() {
 function tryMoveActiveWheel(dx, dy) {
   if (state.screen !== "playing") return;
 
+  if (state.movesUsed >= state.moveBudget) {
+    showFeedback("Out of moves! Press Reset or Replay.", "#ff7b6b", 2.0);
+    return;
+  }
+
   const w = state.wheels[state.activeWheel];
   const other = state.wheels[state.activeWheel === "A" ? "B" : "A"];
   const targetCol = w.col + dx;
@@ -705,6 +720,7 @@ function tryMoveActiveWheel(dx, dy) {
     w.row = targetRow;
     w.moving = true;
     w.bumpTimer = 0;
+    state.movesUsed += 1;
 
     const dest = gridCellToCenter(targetCol, targetRow, gridBounds);
     spawnRipple(dest.x, dest.y, w.color);
@@ -980,9 +996,12 @@ function checkLevelCompletion() {
     if (completeTitle) {
       completeTitle.textContent = `Level ${state.currentLevel.id} Complete!`;
     }
+    const movesLeft = Math.max(0, state.moveBudget - state.movesUsed);
+    const efficiency = state.moveBudget > 0 ? Math.round((movesLeft / state.moveBudget) * 100) : 0;
+    const rating = efficiency >= 40 ? "★★★" : efficiency >= 15 ? "★★" : "★";
     if (completeStats) {
       completeStats.textContent =
-        `Regions: ${state.completedRegions.length}/${totalRegions || 1} · Last Area: ${state.enclosedArea.toFixed(1)} · Accuracy: ${accuracy}%`;
+        `${rating} · Accuracy: ${accuracy}% · Moves Left: ${movesLeft}/${state.moveBudget} (+${movesLeft * 10} bonus)`;
     }
     setScreen("complete");
   } else {
