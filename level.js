@@ -297,7 +297,7 @@ export const LEVELS = [
     subtitle: "Final trial: currents, unstable reefs & timed barriers",
     targetArea: 17,
     moveBudget: 56,
-    tolerance: 0.06,
+    tolerance: 0,
     accent: "#38bdf8",
     pattern: "concentric",
     coralNodes: [],

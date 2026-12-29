@@ -1111,7 +1111,9 @@ function drawWheelNode(w, isActive, time) {
 function checkLevelCompletion() {
   const region = getCurrentRegion();
   const target = region ? region.targetArea : state.currentLevel.targetArea;
-  const tol = Math.max(0.5, target * state.currentLevel.tolerance);
+  const tol = state.currentLevel.tolerance === 0
+    ? 0.01
+    : Math.max(0.5, target * state.currentLevel.tolerance);
   const diff = state.enclosedArea - target;
   const absDiff = Math.abs(diff);
   const accuracy = target > 0 ? Math.max(0, Math.round((1 - absDiff / target) * 100)) : 0;
