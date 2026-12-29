@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coral Planimeter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="game-header">
+      <h1>Coral Planimeter</h1>
+      <p class="subtitle">Phase 1 &mdash; Project Setup &amp; Canvas Ready</p>
+    </header>
+
+    <main id="game-container" aria-label="Coral Planimeter game area">
+      <canvas id="game-canvas" width="960" height="600">
+        Your browser does not support the HTML5 canvas element.
+      </canvas>
+
+      <div id="hud-overlay" class="hud-overlay" aria-live="polite">
+        <div class="hud-item">
+          <span class="hud-label">Level</span>
+          <span id="hud-level" class="hud-value">1</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Area</span>
+          <span id="hud-area" class="hud-value">0.00</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Target</span>
+          <span id="hud-target" class="hud-value">0.00</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
