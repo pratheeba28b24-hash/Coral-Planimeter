@@ -1052,6 +1052,17 @@ function drawTargetOutline(time) {
     ctx.lineWidth = isDone ? 2.6 : 2;
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Glowing boundary connection points (vertices) on irregular shapes
+    if (!isDone) {
+      ctx.fillStyle = region.color || "#2ef2e2";
+      shape.forEach((pt) => {
+        const c = gridCellToCenter(pt.col, pt.row, gridBounds);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
     ctx.restore();
   });
 }

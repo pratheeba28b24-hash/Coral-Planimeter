@@ -71,19 +71,22 @@ export const LEVELS = [
     regions: [
       {
         id: "R1",
-        name: "West Basin",
-        targetArea: 6,
+        name: "West L-Basin",
+        targetArea: 5,
         color: "#2ef2e2",
+        // Irregular L-shape (exact area = 5)
         targetShape: [
-          { col: 1, row: 2 },
-          { col: 4, row: 2 },
+          { col: 1, row: 1 },
+          { col: 2, row: 1 },
+          { col: 2, row: 3 },
+          { col: 4, row: 3 },
           { col: 4, row: 4 },
           { col: 1, row: 4 },
         ],
       },
       {
         id: "R2",
-        name: "East Basin",
+        name: "East Notch",
         targetArea: 6,
         color: "#ff7b6b",
         targetShape: [
@@ -122,25 +125,31 @@ export const LEVELS = [
     regions: [
       {
         id: "R1",
-        name: "North Shelf",
-        targetArea: 6,
+        name: "North Step",
+        targetArea: 5,
         color: "#c084fc",
+        // Stepped irregular shape (exact area = 5)
         targetShape: [
           { col: 4, row: 1 },
           { col: 7, row: 1 },
-          { col: 7, row: 3 },
+          { col: 7, row: 2 },
+          { col: 6, row: 2 },
+          { col: 6, row: 3 },
           { col: 4, row: 3 },
         ],
       },
       {
         id: "R2",
         name: "South Trench",
-        targetArea: 8,
+        targetArea: 7,
         color: "#2ef2e2",
+        // Wide-to-narrow irregular trench (exact area = 7)
         targetShape: [
           { col: 4, row: 4 },
           { col: 8, row: 4 },
-          { col: 8, row: 6 },
+          { col: 8, row: 5 },
+          { col: 7, row: 5 },
+          { col: 7, row: 6 },
           { col: 4, row: 6 },
         ],
       },
@@ -174,12 +183,15 @@ export const LEVELS = [
       {
         id: "R1",
         name: "Upper Cove",
-        targetArea: 6,
+        targetArea: 5,
         color: "#ffd166",
+        // Irregular L-cove (exact area = 5)
         targetShape: [
           { col: 2, row: 1 },
           { col: 5, row: 1 },
-          { col: 5, row: 3 },
+          { col: 5, row: 2 },
+          { col: 3, row: 2 },
+          { col: 3, row: 3 },
           { col: 2, row: 3 },
         ],
       },
