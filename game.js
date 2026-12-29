@@ -24,6 +24,7 @@ const hudCell = document.getElementById("hud-cell");
 const hudArea = document.getElementById("hud-area");
 const hudTarget = document.getElementById("hud-target");
 const hudRegions = document.getElementById("hud-regions");
+const hudAccuracy = document.getElementById("hud-accuracy");
 const btnWheelToggle = document.getElementById("btn-wheel-toggle");
 
 const menuScreen = document.getElementById("menu-screen");
@@ -76,6 +77,10 @@ const state = {
   tracePoints: [], // array of { col, row } for closed-boundary tracing
   traceClosed: false,
   enclosedArea: 0,
+  lastAccuracy: null, // latest loop accuracy percentage
+  feedbackMsg: "",
+  feedbackColor: "#2ef2e2",
+  feedbackTimer: 0,
   completedRegions: [], // IDs of completed regions in current level
   activeWheel: "A", // "A" | "B"
   wheels: {
@@ -190,6 +195,12 @@ function resetWheelsToSpawn() {
   state.ripples = [];
 }
 
+function showFeedback(message, color = "#2ef2e2", duration = 2.2) {
+  state.feedbackMsg = message;
+  state.feedbackColor = color;
+  state.feedbackTimer = duration;
+}
+
 function resetTrace() {
   const w = state.wheels[state.activeWheel];
   state.tracePoints = [{ col: w.col, row: w.row }];
@@ -260,6 +271,9 @@ function updateHud() {
   if (hudArea) hudArea.textContent = `${currentArea.toFixed(1)}`;
   if (hudTarget) hudTarget.textContent = `${targetValue.toFixed(1)}`;
   if (hudRegions) hudRegions.textContent = `${state.completedRegions.length}/${totalRegions}`;
+  if (hudAccuracy) {
+    hudAccuracy.textContent = state.lastAccuracy !== null ? `${state.lastAccuracy}%` : "--";
+  }
   if (btnWheelToggle) {
     btnWheelToggle.textContent = `Wheel: ${state.activeWheel}`;
   }
@@ -749,6 +763,10 @@ function recordTraceStep(col, row) {
   } else if (state.tracePoints.length === 0) {
     state.tracePoints.push({ col, row });
   } else {
+    const last = state.tracePoints[state.tracePoints.length - 1];
+    // Prevent duplicate consecutive nodes
+    if (last.col === col && last.row === row) return;
+
     const first = state.tracePoints[0];
     if (
       state.tracePoints.length >= 4 &&
@@ -804,6 +822,10 @@ function updateWheels(dt) {
     if (r.alpha <= 0 || r.radius >= r.maxRadius) {
       state.ripples.splice(i, 1);
     }
+  }
+
+  if (state.feedbackTimer > 0) {
+    state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
   }
 }
 
@@ -936,23 +958,25 @@ function checkLevelCompletion() {
   const region = getCurrentRegion();
   const target = region ? region.targetArea : state.currentLevel.targetArea;
   const tol = Math.max(0.5, target * state.currentLevel.tolerance);
-  const diff = Math.abs(state.enclosedArea - target);
+  const diff = state.enclosedArea - target;
+  const absDiff = Math.abs(diff);
+  const accuracy = target > 0 ? Math.max(0, Math.round((1 - absDiff / target) * 100)) : 0;
+  state.lastAccuracy = accuracy;
 
-  if (diff <= tol && state.enclosedArea > 0) {
+  if (absDiff <= tol && state.enclosedArea > 0) {
     if (region && !state.completedRegions.includes(region.id)) {
       state.completedRegions.push(region.id);
     }
 
     const totalRegions = (state.currentLevel.regions || []).length;
     if (totalRegions > 0 && state.completedRegions.length < totalRegions) {
-      // More regions left in this level! Reset trace so player can survey the next one
       const activeW = state.wheels[state.activeWheel];
       spawnRipple(activeW.renderX, activeW.renderY, "#2ef2e2");
+      showFeedback(`Region Captured! ${accuracy}% accuracy`, "#2ef2e2", 2.4);
       resetTrace();
       return;
     }
 
-    const accuracy = Math.max(0, Math.round((1 - diff / target) * 100));
     if (completeTitle) {
       completeTitle.textContent = `Level ${state.currentLevel.id} Complete!`;
     }
@@ -961,7 +985,40 @@ function checkLevelCompletion() {
         `Regions: ${state.completedRegions.length}/${totalRegions || 1} · Last Area: ${state.enclosedArea.toFixed(1)} · Accuracy: ${accuracy}%`;
     }
     setScreen("complete");
+  } else {
+    const hint = diff < 0
+      ? `Area too small (${state.enclosedArea.toFixed(1)} / ${target.toFixed(1)})`
+      : `Area too large (${state.enclosedArea.toFixed(1)} / ${target.toFixed(1)})`;
+    showFeedback(`${hint} · ${accuracy}% accuracy`, "#ff7b6b", 2.5);
   }
+}
+
+function drawFeedbackToast() {
+  if (state.screen !== "playing" || state.feedbackTimer <= 0 || !state.feedbackMsg) return;
+
+  const alpha = Math.min(1, state.feedbackTimer * 1.4);
+  const cx = canvas.width / 2;
+  const cy = canvas.height - 34;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+  const textW = ctx.measureText(state.feedbackMsg).width;
+  const padX = 16;
+
+  ctx.fillStyle = "rgba(3, 22, 38, 0.9)";
+  ctx.strokeStyle = state.feedbackColor;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(cx - textW / 2 - padX, cy - 16, textW + padX * 2, 32, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#eef9fc";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(state.feedbackMsg, cx, cy + 0.5);
+  ctx.restore();
 }
 
 function drawTargetOutline(time) {
@@ -1084,6 +1141,7 @@ function drawBoundaryWheels(time) {
   drawPlanimeterArm(time);
   drawWheelNode(state.wheels.A, state.activeWheel === "A", time);
   drawWheelNode(state.wheels.B, state.activeWheel === "B", time);
+  drawFeedbackToast();
 }
 
 function renderScene(time) {
