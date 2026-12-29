@@ -36,6 +36,13 @@ const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const btnCloseLevels = document.getElementById("btn-close-levels");
 const btnMenu = document.getElementById("btn-menu");
+const btnResetTrace = document.getElementById("btn-reset-trace");
+const completeScreen = document.getElementById("complete-screen");
+const completeTitle = document.getElementById("complete-title");
+const completeStats = document.getElementById("complete-stats");
+const btnNextLevel = document.getElementById("btn-next-level");
+const btnReplayLevel = document.getElementById("btn-replay-level");
+const btnCompleteMenu = document.getElementById("btn-complete-menu");
 
 const gridBounds = computeGridBounds(GRID_CONFIG, canvas.width, canvas.height);
 
@@ -59,13 +66,15 @@ function createWheelNode(id, col, row, color) {
 }
 
 const state = {
-  screen: "menu", // "menu" | "instructions" | "levels" | "playing"
+  screen: "menu", // "menu" | "instructions" | "levels" | "playing" | "complete"
   currentLevel: getLevel(1),
   elapsedTime: 0,
   lastTimestamp: 0,
   hoveredCell: null,
   selectedCell: null,
-  tracePoints: [],
+  tracePoints: [], // array of { col, row } for closed-boundary tracing
+  traceClosed: false,
+  enclosedArea: 0,
   activeWheel: "A", // "A" | "B"
   wheels: {
     A: createWheelNode("A", 2, 3, "#ff7b6b"),
@@ -120,6 +129,7 @@ function setScreen(nextScreen) {
   menuScreen.classList.toggle("hidden", nextScreen !== "menu");
   instructionsScreen.classList.toggle("hidden", nextScreen !== "instructions");
   levelScreen.classList.toggle("hidden", nextScreen !== "levels");
+  completeScreen?.classList.toggle("hidden", nextScreen !== "complete");
   hudOverlay.classList.toggle("hidden", nextScreen !== "playing");
   updateHud();
 }
@@ -178,11 +188,19 @@ function resetWheelsToSpawn() {
   state.ripples = [];
 }
 
+function resetTrace() {
+  const w = state.wheels[state.activeWheel];
+  state.tracePoints = [{ col: w.col, row: w.row }];
+  state.traceClosed = false;
+  state.enclosedArea = 0;
+  updateHud();
+}
+
 function startLevel(levelNumber) {
   state.currentLevel = getLevel(levelNumber);
-  state.tracePoints = [];
   state.selectedCell = null;
   resetWheelsToSpawn();
+  resetTrace();
   setScreen("playing");
 }
 
@@ -206,8 +224,16 @@ function buildLevelCards() {
   });
 }
 
+function computeGridPolygonArea(cells) {
+  if (!cells || cells.length < 3) return 0;
+  const pts = cells.map((c) => ({ x: c.col, y: c.row }));
+  return computePolygonArea(pts);
+}
+
 function updateHud() {
-  const currentArea = computePolygonArea(state.tracePoints);
+  const currentArea = state.traceClosed
+    ? state.enclosedArea
+    : computeGridPolygonArea(state.tracePoints);
   if (hudLevel) hudLevel.textContent = String(state.currentLevel.id);
   if (hudLevelName) hudLevelName.textContent = state.currentLevel.name;
   if (hudCell) {
@@ -220,8 +246,8 @@ function updateHud() {
       hudCell.textContent = "--";
     }
   }
-  if (hudArea) hudArea.textContent = currentArea.toFixed(2);
-  if (hudTarget) hudTarget.textContent = state.currentLevel.targetArea.toFixed(2);
+  if (hudArea) hudArea.textContent = `${currentArea.toFixed(1)}`;
+  if (hudTarget) hudTarget.textContent = `${state.currentLevel.targetArea.toFixed(1)}`;
   if (btnWheelToggle) {
     btnWheelToggle.textContent = `Wheel: ${state.activeWheel}`;
   }
@@ -631,6 +657,29 @@ function tryMoveActiveWheel(dx, dy) {
 
     const dest = gridCellToCenter(targetCol, targetRow, gridBounds);
     spawnRipple(dest.x, dest.y, w.color);
+
+    // Record closed-boundary trace step
+    if (state.traceClosed) {
+      state.tracePoints = [{ col: targetCol, row: targetRow }];
+      state.traceClosed = false;
+      state.enclosedArea = 0;
+    } else if (state.tracePoints.length === 0) {
+      state.tracePoints.push({ col: targetCol, row: targetRow });
+    } else {
+      const first = state.tracePoints[0];
+      if (
+        state.tracePoints.length >= 4 &&
+        targetCol === first.col &&
+        targetRow === first.row
+      ) {
+        // Loop closed! Calculate enclosed grid area
+        state.traceClosed = true;
+        state.enclosedArea = computeGridPolygonArea(state.tracePoints);
+        checkLevelCompletion();
+      } else {
+        state.tracePoints.push({ col: targetCol, row: targetRow });
+      }
+    }
   } else {
     w.bumpTimer = 0.14;
     w.bumpDirX = dx;
@@ -806,8 +855,88 @@ function drawWheelNode(w, isActive, time) {
   ctx.restore();
 }
 
+function checkLevelCompletion() {
+  const target = state.currentLevel.targetArea;
+  const tol = Math.max(0.5, target * state.currentLevel.tolerance);
+  const diff = Math.abs(state.enclosedArea - target);
+
+  if (diff <= tol && state.enclosedArea > 0) {
+    const accuracy = Math.max(0, Math.round((1 - diff / target) * 100));
+    if (completeTitle) {
+      completeTitle.textContent = `Level ${state.currentLevel.id} Complete!`;
+    }
+    if (completeStats) {
+      completeStats.textContent =
+        `Enclosed: ${state.enclosedArea.toFixed(1)} units² · Target: ${target.toFixed(1)} units² · Accuracy: ${accuracy}%`;
+    }
+    setScreen("complete");
+  }
+}
+
+function drawTargetOutline(time) {
+  const shape = state.currentLevel.targetShape;
+  if (!shape || shape.length < 3 || state.screen !== "playing") return;
+
+  ctx.save();
+  ctx.beginPath();
+  shape.forEach((pt, idx) => {
+    const c = gridCellToCenter(pt.col, pt.row, gridBounds);
+    if (idx === 0) ctx.moveTo(c.x, c.y);
+    else ctx.lineTo(c.x, c.y);
+  });
+  ctx.closePath();
+
+  ctx.fillStyle = "rgba(46, 242, 226, 0.06)";
+  ctx.fill();
+
+  ctx.setLineDash([7, 6]);
+  ctx.lineDashOffset = -time * 16;
+  ctx.strokeStyle = "rgba(46, 242, 226, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawTracePath() {
+  if (state.screen !== "playing" || state.tracePoints.length === 0) return;
+
+  ctx.save();
+  ctx.beginPath();
+  state.tracePoints.forEach((cell, idx) => {
+    const c = gridCellToCenter(cell.col, cell.row, gridBounds);
+    if (idx === 0) ctx.moveTo(c.x, c.y);
+    else ctx.lineTo(c.x, c.y);
+  });
+
+  if (state.traceClosed) {
+    ctx.closePath();
+    ctx.fillStyle = "rgba(46, 242, 226, 0.24)";
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = state.traceClosed ? "#2ef2e2" : "#ffd166";
+  ctx.lineWidth = 3.2;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.shadowColor = state.traceClosed ? "#2ef2e2" : "#ffd166";
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Mark start vertex so players clearly see where to close the loop
+  const start = gridCellToCenter(state.tracePoints[0].col, state.tracePoints[0].row, gridBounds);
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawBoundaryWheels(time) {
   if (state.screen !== "playing") return;
+  drawTargetOutline(time);
+  drawTracePath();
   drawRipples();
   drawPlanimeterArm(time);
   drawWheelNode(state.wheels.A, state.activeWheel === "A", time);
@@ -860,6 +989,13 @@ function bindEvents() {
     setScreen("menu");
   });
   btnWheelToggle?.addEventListener("click", toggleActiveWheel);
+  btnResetTrace?.addEventListener("click", resetTrace);
+  btnNextLevel?.addEventListener("click", () => {
+    const nextId = state.currentLevel.id < LEVELS.length ? state.currentLevel.id + 1 : 1;
+    startLevel(nextId);
+  });
+  btnReplayLevel?.addEventListener("click", () => startLevel(state.currentLevel.id));
+  btnCompleteMenu?.addEventListener("click", () => setScreen("menu"));
 
   canvas.addEventListener("mousemove", (event) => {
     if (state.screen !== "playing") return;
@@ -895,6 +1031,12 @@ function bindEvents() {
     if (key === "tab") {
       event.preventDefault();
       toggleActiveWheel();
+      return;
+    }
+
+    if (key === "r") {
+      event.preventDefault();
+      resetTrace();
       return;
     }
 
