@@ -45,6 +45,7 @@ const completeTitle = document.getElementById("complete-title");
 const completeStats = document.getElementById("complete-stats");
 const btnNextLevel = document.getElementById("btn-next-level");
 const btnReplayLevel = document.getElementById("btn-replay-level");
+const btnCompleteLevels = document.getElementById("btn-complete-levels");
 const btnCompleteMenu = document.getElementById("btn-complete-menu");
 const failScreen = document.getElementById("fail-screen");
 const failReason = document.getElementById("fail-reason");
@@ -97,6 +98,7 @@ const state = {
     B: createWheelNode("B", 4, 3, "#2ef2e2"),
   },
   ripples: [], // visual feedback rings spawned when a wheel moves
+  celebrationParticles: [], // victory sparkles/confetti
 };
 
 // Pre-generated bioluminescent particles (plankton / spores)
@@ -1108,6 +1110,48 @@ function drawWheelNode(w, isActive, time) {
   ctx.restore();
 }
 
+function spawnCelebrationBurst() {
+  const colors = ["#2ef2e2", "#ff7b6b", "#ffd166", "#c084fc", "#38bdf8"];
+  state.celebrationParticles = [];
+  for (let i = 0; i < 65; i += 1) {
+    const angle = (Math.PI * 2 * i) / 65 + Math.random() * 0.2;
+    const speed = 90 + Math.random() * 210;
+    state.celebrationParticles.push({
+      x: canvas.width / 2,
+      y: canvas.height / 2,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      r: 3 + Math.random() * 4,
+      color: colors[i % colors.length],
+      life: 1.8 + Math.random() * 1.2,
+      maxLife: 3.0,
+    });
+  }
+}
+
+function updateAndDrawCelebration(dt) {
+  for (let i = state.celebrationParticles.length - 1; i >= 0; i -= 1) {
+    const p = state.celebrationParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 180 * dt; // gentle underwater drift down
+    p.life -= dt;
+    if (p.life <= 0) {
+      state.celebrationParticles.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function checkLevelCompletion() {
   const region = getCurrentRegion();
   const target = region ? region.targetArea : state.currentLevel.targetArea;
@@ -1133,8 +1177,14 @@ function checkLevelCompletion() {
       return;
     }
 
+    const isFinalLevel = state.currentLevel.id >= LEVELS.length;
     if (completeTitle) {
-      completeTitle.textContent = `Level ${state.currentLevel.id} Complete!`;
+      completeTitle.textContent = isFinalLevel
+        ? "Game Complete! Sanctuary Restored"
+        : `Level ${state.currentLevel.id} Complete!`;
+    }
+    if (btnNextLevel) {
+      btnNextLevel.textContent = isFinalLevel ? "Play Again" : "Next Level";
     }
     const movesLeft = Math.max(0, state.moveBudget - state.movesUsed);
     const efficiency = state.moveBudget > 0 ? Math.round((movesLeft / state.moveBudget) * 100) : 0;
@@ -1147,6 +1197,7 @@ function checkLevelCompletion() {
       completeStats.textContent =
         `${rating} · Score: ${state.totalScore} (Acc ${accuracy}% + Moves ${moveBonus} + Reef ${unstableBonus})`;
     }
+    spawnCelebrationBurst();
     setScreen("complete");
   } else {
     const hint = diff < 0
@@ -1475,6 +1526,7 @@ function gameLoop(timestamp) {
   stepPhysics(state, dt);
   updateWheels(dt);
   renderScene(state.elapsedTime);
+  updateAndDrawCelebration(dt);
   if (state.screen === "playing") updateHud();
 
   window.requestAnimationFrame(gameLoop);
@@ -1506,6 +1558,7 @@ function bindEvents() {
     startLevel(nextId);
   });
   btnReplayLevel?.addEventListener("click", () => startLevel(state.currentLevel.id));
+  btnCompleteLevels?.addEventListener("click", () => setScreen("levels"));
   btnCompleteMenu?.addEventListener("click", () => setScreen("menu"));
   btnRetryLevel?.addEventListener("click", () => startLevel(state.currentLevel.id));
   btnFailMenu?.addEventListener("click", () => setScreen("menu"));
