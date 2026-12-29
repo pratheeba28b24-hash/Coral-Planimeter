@@ -710,6 +710,26 @@ function toggleActiveWheel() {
   updateHud();
 }
 
+function isBlockedByBarrier(fromCol, fromRow, toCol, toRow) {
+  const barriers = state.currentLevel.barriers || [];
+  if (barriers.length === 0) return false;
+
+  const dx = toCol - fromCol;
+  const dy = toRow - fromRow;
+
+  return barriers.some((b) => {
+    if (b.side === "right" && dy === 0) {
+      if (dx === 1 && fromCol === b.col && fromRow === b.row) return true;
+      if (dx === -1 && toCol === b.col && toRow === b.row) return true;
+    }
+    if (b.side === "bottom" && dx === 0) {
+      if (dy === 1 && fromCol === b.col && fromRow === b.row) return true;
+      if (dy === -1 && toCol === b.col && toRow === b.row) return true;
+    }
+    return false;
+  });
+}
+
 function tryMoveActiveWheel(dx, dy) {
   if (state.screen !== "playing") return;
 
@@ -735,11 +755,13 @@ function tryMoveActiveWheel(dx, dy) {
   const occupiedByOther = targetCol === other.col && targetRow === other.row;
   const unstableTarget = getUnstableGroupAt(targetCol, targetRow);
   const blockedByCollapse = unstableTarget && unstableTarget.collapsed;
+  const blockedByBarrier = isBlockedByBarrier(w.col, w.row, targetCol, targetRow);
 
   if (
     inBounds &&
     !occupiedByOther &&
     !blockedByCollapse &&
+    !blockedByBarrier &&
     isPlayableCell(state.currentLevel, targetCol, targetRow)
   ) {
     w.col = targetCol;
@@ -1261,10 +1283,67 @@ function drawUnstableTiles(time) {
   });
 }
 
+function drawTideBarriers(time) {
+  if (state.screen !== "playing") return;
+  const barriers = state.currentLevel.barriers || [];
+  const s = gridBounds.cellSize;
+
+  barriers.forEach((b, i) => {
+    const x = gridBounds.originX + b.col * s;
+    const y = gridBounds.originY + b.row * s;
+    const pulse = 0.78 + Math.sin(time * 3.2 + i * 1.1) * 0.22;
+
+    let x1;
+    let y1;
+    let x2;
+    let y2;
+    if (b.side === "right") {
+      x1 = x + s;
+      y1 = y + 4;
+      x2 = x + s;
+      y2 = y + s - 4;
+    } else {
+      x1 = x + 4;
+      y1 = y + s;
+      x2 = x + s - 4;
+      y2 = y + s;
+    }
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 111, 97, ${pulse})`;
+    ctx.shadowColor = "rgba(255, 111, 97, 0.8)";
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Inner calcified coral core line
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#fff1ed";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Glowing coral nodes at both barrier tips
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.arc(x1, y1, 3.2, 0, Math.PI * 2);
+    ctx.arc(x2, y2, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
 function drawBoundaryWheels(time) {
   if (state.screen !== "playing") return;
   drawUnstableTiles(time);
   drawCurrents(time);
+  drawTideBarriers(time);
   drawTargetOutline(time);
   drawTracePath();
   drawRipples();

@@ -70,6 +70,10 @@ export const LEVELS = [
       { col: 9, row: 5, dir: "left" },
       { col: 2, row: 5, dir: "up" },
     ],
+    barriers: [
+      { col: 3, row: 2, side: "right" },
+      { col: 7, row: 3, side: "bottom" },
+    ],
     regions: [
       {
         id: "R1",
@@ -151,6 +155,10 @@ export const LEVELS = [
         ],
       },
     ],
+    barriers: [
+      { col: 5, row: 1, side: "bottom" },
+      { col: 5, row: 3, side: "right" },
+    ],
     regions: [
       {
         id: "R1",
@@ -226,6 +234,11 @@ export const LEVELS = [
           { col: 8, row: 3 },
         ],
       },
+    ],
+    barriers: [
+      { col: 4, row: 1, side: "right" },
+      { col: 6, row: 2, side: "bottom" },
+      { col: 6, row: 4, side: "right" },
     ],
     regions: [
       {
