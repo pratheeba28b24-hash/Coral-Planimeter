@@ -125,6 +125,32 @@ export const LEVELS = [
       { col: 5, row: 0, dir: "right" },
       { col: 6, row: 6, dir: "left" },
     ],
+    unstableGroups: [
+      {
+        id: "U1",
+        duration: 4.5,
+        cells: [
+          { col: 4, row: 2 },
+          { col: 5, row: 2 },
+        ],
+      },
+      {
+        id: "U2",
+        duration: 3.8,
+        cells: [
+          { col: 6, row: 4 },
+          { col: 7, row: 4 },
+        ],
+      },
+      {
+        id: "U3",
+        duration: 5.0,
+        cells: [
+          { col: 5, row: 5 },
+          { col: 6, row: 5 },
+        ],
+      },
+    ],
     regions: [
       {
         id: "R1",
@@ -182,6 +208,24 @@ export const LEVELS = [
       { col: 6, row: 1, dir: "down" },
       { col: 5, row: 6, dir: "right" },
       { col: 10, row: 3, dir: "left" },
+    ],
+    unstableGroups: [
+      {
+        id: "U1",
+        duration: 4.0,
+        cells: [
+          { col: 3, row: 2 },
+          { col: 3, row: 3 },
+        ],
+      },
+      {
+        id: "U2",
+        duration: 3.5,
+        cells: [
+          { col: 8, row: 2 },
+          { col: 8, row: 3 },
+        ],
+      },
     ],
     regions: [
       {

@@ -84,6 +84,8 @@ const state = {
   feedbackTimer: 0,
   movesUsed: 0,
   moveBudget: 28,
+  unstableStates: [], // { id, duration, timeLeft, active, collapsed, regenTimer, cells }
+  totalScore: 0,
   completedRegions: [], // IDs of completed regions in current level
   activeWheel: "A", // "A" | "B"
   wheels: {
@@ -217,12 +219,33 @@ function getCurrentRegion() {
   return regions.find((r) => !state.completedRegions.includes(r.id)) || regions[0] || null;
 }
 
+function initUnstableGroups(level) {
+  const groups = level.unstableGroups || [];
+  state.unstableStates = groups.map((g) => ({
+    id: g.id,
+    duration: g.duration,
+    timeLeft: g.duration,
+    active: false,
+    collapsed: false,
+    regenTimer: 0,
+    cells: g.cells,
+  }));
+}
+
+function getUnstableGroupAt(col, row) {
+  return state.unstableStates.find((g) =>
+    g.cells.some((c) => c.col === col && c.row === row)
+  ) || null;
+}
+
 function startLevel(levelNumber) {
   state.currentLevel = getLevel(levelNumber);
   state.selectedCell = null;
   state.completedRegions = [];
   state.movesUsed = 0;
   state.moveBudget = state.currentLevel.moveBudget || 30;
+  state.totalScore = 0;
+  initUnstableGroups(state.currentLevel);
   resetWheelsToSpawn();
   resetTrace();
   setScreen("playing");
@@ -710,10 +733,13 @@ function tryMoveActiveWheel(dx, dy) {
     targetRow < GRID_CONFIG.rows;
 
   const occupiedByOther = targetCol === other.col && targetRow === other.row;
+  const unstableTarget = getUnstableGroupAt(targetCol, targetRow);
+  const blockedByCollapse = unstableTarget && unstableTarget.collapsed;
 
   if (
     inBounds &&
     !occupiedByOther &&
+    !blockedByCollapse &&
     isPlayableCell(state.currentLevel, targetCol, targetRow)
   ) {
     w.col = targetCol;
@@ -721,6 +747,11 @@ function tryMoveActiveWheel(dx, dy) {
     w.moving = true;
     w.bumpTimer = 0;
     state.movesUsed += 1;
+
+    if (unstableTarget && !unstableTarget.active && !unstableTarget.collapsed) {
+      unstableTarget.active = true;
+      showFeedback(`Unstable reef ${unstableTarget.id} crumbling!`, "#f59e0b", 1.8);
+    }
 
     const dest = gridCellToCenter(targetCol, targetRow, gridBounds);
     spawnRipple(dest.x, dest.y, w.color);
@@ -843,6 +874,27 @@ function updateWheels(dt) {
   if (state.feedbackTimer > 0) {
     state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
   }
+
+  // Tick independent unstable reef tile countdown timers
+  state.unstableStates.forEach((g) => {
+    if (g.collapsed) {
+      g.regenTimer -= dt;
+      if (g.regenTimer <= 0) {
+        g.collapsed = false;
+        g.active = false;
+        g.timeLeft = g.duration;
+      }
+    } else if (g.active) {
+      g.timeLeft -= dt;
+      if (g.timeLeft <= 0) {
+        g.timeLeft = 0;
+        g.collapsed = true;
+        g.active = false;
+        g.regenTimer = 3.0;
+        showFeedback(`Reef ${g.id} collapsed! Regenerating...`, "#ff7b6b", 2.0);
+      }
+    }
+  });
 }
 
 function drawRipples() {
@@ -999,9 +1051,13 @@ function checkLevelCompletion() {
     const movesLeft = Math.max(0, state.moveBudget - state.movesUsed);
     const efficiency = state.moveBudget > 0 ? Math.round((movesLeft / state.moveBudget) * 100) : 0;
     const rating = efficiency >= 40 ? "★★★" : efficiency >= 15 ? "★★" : "★";
+    const accuracyScore = accuracy * 10;
+    const moveBonus = movesLeft * 10;
+    const unstableBonus = state.unstableStates.length * 100;
+    state.totalScore = accuracyScore + moveBonus + unstableBonus;
     if (completeStats) {
       completeStats.textContent =
-        `${rating} · Accuracy: ${accuracy}% · Moves Left: ${movesLeft}/${state.moveBudget} (+${movesLeft * 10} bonus)`;
+        `${rating} · Score: ${state.totalScore} (Acc ${accuracy}% + Moves ${moveBonus} + Reef ${unstableBonus})`;
     }
     setScreen("complete");
   } else {
@@ -1162,8 +1218,52 @@ function drawCurrents(time) {
   });
 }
 
+function drawUnstableTiles(time) {
+  if (state.screen !== "playing") return;
+  const s = gridBounds.cellSize;
+
+  state.unstableStates.forEach((g) => {
+    g.cells.forEach((cell) => {
+      const x = gridBounds.originX + cell.col * s;
+      const y = gridBounds.originY + cell.row * s;
+
+      ctx.save();
+      if (g.collapsed) {
+        ctx.fillStyle = "rgba(15, 10, 20, 0.85)";
+        ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
+        ctx.strokeStyle = "rgba(255, 123, 107, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(x + 3, y + 3, s - 6, s - 6);
+        ctx.setLineDash([]);
+      } else {
+        const urgency = g.active ? 1 - g.timeLeft / g.duration : 0;
+        const pulse = g.active ? 0.22 + Math.sin(time * (6 + urgency * 10)) * 0.12 : 0.16;
+        ctx.fillStyle = g.active
+          ? `rgba(255, ${Math.round(180 - urgency * 120)}, 60, ${pulse})`
+          : "rgba(245, 158, 11, 0.14)";
+        ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
+
+        ctx.strokeStyle = g.active ? "#ff7b6b" : "rgba(245, 158, 11, 0.65)";
+        ctx.lineWidth = g.active ? 2 : 1.4;
+        ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+
+        // Countdown label
+        ctx.fillStyle = g.active ? "#fff5eb" : "rgba(253, 230, 138, 0.85)";
+        ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        const label = g.active ? `${g.timeLeft.toFixed(1)}s` : g.id;
+        ctx.fillText(label, x + s - 4, y + s - 3);
+      }
+      ctx.restore();
+    });
+  });
+}
+
 function drawBoundaryWheels(time) {
   if (state.screen !== "playing") return;
+  drawUnstableTiles(time);
   drawCurrents(time);
   drawTargetOutline(time);
   drawTracePath();
