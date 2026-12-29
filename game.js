@@ -710,6 +710,21 @@ function toggleActiveWheel() {
   updateHud();
 }
 
+function getAnimatedBarrier(b, time) {
+  const speed = b.speed || 0;
+  const range = b.range || 0;
+  const offset = range > 0 && speed > 0 ? Math.sin(time * speed) * range : 0;
+  const colFloat = b.axis === "h" ? b.col + offset : b.col;
+  const rowFloat = b.axis === "v" ? b.row + offset : b.row;
+  return {
+    colFloat,
+    rowFloat,
+    col: Math.round(colFloat),
+    row: Math.round(rowFloat),
+    side: b.side,
+  };
+}
+
 function isBlockedByBarrier(fromCol, fromRow, toCol, toRow) {
   const barriers = state.currentLevel.barriers || [];
   if (barriers.length === 0) return false;
@@ -717,7 +732,8 @@ function isBlockedByBarrier(fromCol, fromRow, toCol, toRow) {
   const dx = toCol - fromCol;
   const dy = toRow - fromRow;
 
-  return barriers.some((b) => {
+  return barriers.some((raw) => {
+    const b = getAnimatedBarrier(raw, state.elapsedTime);
     if (b.side === "right" && dy === 0) {
       if (dx === 1 && fromCol === b.col && fromRow === b.row) return true;
       if (dx === -1 && toCol === b.col && toRow === b.row) return true;
@@ -1288,10 +1304,33 @@ function drawTideBarriers(time) {
   const barriers = state.currentLevel.barriers || [];
   const s = gridBounds.cellSize;
 
-  barriers.forEach((b, i) => {
-    const x = gridBounds.originX + b.col * s;
-    const y = gridBounds.originY + b.row * s;
+  barriers.forEach((raw, i) => {
+    const b = getAnimatedBarrier(raw, time);
+    const x = gridBounds.originX + b.colFloat * s;
+    const y = gridBounds.originY + b.rowFloat * s;
     const pulse = 0.78 + Math.sin(time * 3.2 + i * 1.1) * 0.22;
+
+    // Subtle track line showing predefined horizontal/vertical path
+    if (raw.range > 0 && raw.axis) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 111, 97, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 5]);
+      const baseX = gridBounds.originX + raw.col * s;
+      const baseY = gridBounds.originY + raw.row * s;
+      ctx.beginPath();
+      if (raw.axis === "h") {
+        const ty = b.side === "bottom" ? baseY + s : baseY + s / 2;
+        ctx.moveTo(baseX - raw.range * s + s / 2, ty);
+        ctx.lineTo(baseX + raw.range * s + s / 2, ty);
+      } else {
+        const tx = b.side === "right" ? baseX + s : baseX + s / 2;
+        ctx.moveTo(tx, baseY - raw.range * s + s / 2);
+        ctx.lineTo(tx, baseY + raw.range * s + s / 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     let x1;
     let y1;
