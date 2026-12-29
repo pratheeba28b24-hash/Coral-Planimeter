@@ -1553,7 +1553,7 @@ function bindEvents() {
       return;
     }
 
-    if (key === "r") {
+    if (key === "r" || key === " ") {
       event.preventDefault();
       resetTrace();
       return;

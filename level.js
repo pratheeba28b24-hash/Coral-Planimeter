@@ -291,6 +291,95 @@ export const LEVELS = [
       "DD........DD",
     ],
   },
+  {
+    id: 5,
+    name: "Bioluminescent Sanctuary",
+    subtitle: "Final trial: currents, unstable reefs & timed barriers",
+    targetArea: 17,
+    moveBudget: 56,
+    tolerance: 0.06,
+    accent: "#38bdf8",
+    pattern: "concentric",
+    coralNodes: [],
+    regions: [
+      {
+        id: "R1",
+        name: "Glow Spire",
+        targetArea: 5,
+        color: "#38bdf8",
+        targetShape: [
+          { col: 1, row: 1 },
+          { col: 4, row: 1 },
+          { col: 4, row: 2 },
+          { col: 2, row: 2 },
+          { col: 2, row: 3 },
+          { col: 1, row: 3 },
+        ],
+      },
+      {
+        id: "R2",
+        name: "Tide Hollow",
+        targetArea: 6,
+        color: "#c084fc",
+        targetShape: [
+          { col: 5, row: 2 },
+          { col: 8, row: 2 },
+          { col: 8, row: 4 },
+          { col: 5, row: 4 },
+        ],
+      },
+      {
+        id: "R3",
+        name: "Pearl Basin",
+        targetArea: 6,
+        color: "#2ef2e2",
+        targetShape: [
+          { col: 8, row: 4 },
+          { col: 11, row: 4 },
+          { col: 11, row: 6 },
+          { col: 8, row: 6 },
+        ],
+      },
+    ],
+    currents: [
+      { col: 3, row: 3, dir: "right" },
+      { col: 6, row: 1, dir: "down" },
+      { col: 9, row: 3, dir: "down" },
+      { col: 6, row: 6, dir: "left" },
+    ],
+    unstableGroups: [
+      {
+        id: "U1",
+        duration: 2.0,
+        cells: [
+          { col: 4, row: 3 },
+          { col: 4, row: 4 },
+        ],
+      },
+      {
+        id: "U2",
+        duration: 2.0,
+        cells: [
+          { col: 7, row: 2 },
+          { col: 7, row: 3 },
+        ],
+      },
+    ],
+    barriers: [
+      { col: 4, row: 1, side: "right", axis: "v", range: 2, speed: 0.9, cycle: 4.2, openTime: 1.5 },
+      { col: 6, row: 3, side: "bottom", axis: "h", range: 1, speed: 0.85, cycle: 4.0, openTime: 1.4 },
+      { col: 9, row: 4, side: "right", axis: "v", range: 1, speed: 0.95, cycle: 4.5, openTime: 1.6 },
+    ],
+    layout: [
+      "DD..D..D..DD",
+      "............",
+      "...D...D....",
+      "............",
+      "..D......D..",
+      "....D..D....",
+      "DD........DD",
+    ],
+  },
 ];
 
 /**
