@@ -141,6 +141,28 @@
           </div>
         </div>
       </section>
+      <!-- Level Failed / Collision Modal -->
+      <section
+        id="fail-screen"
+        class="screen-overlay modal-backdrop hidden"
+        aria-label="Level Failed"
+      >
+        <div class="modal-card">
+          <div class="title-badge" style="color: #ff7b6b; border-color: rgba(255, 123, 107, 0.45);">Hull Breach</div>
+          <h2 id="fail-title" style="color: #ff7b6b;">Survey Failed</h2>
+          <p id="fail-reason" class="game-tagline" style="margin-top: 0;">
+            A planimeter node collided with an active reef hazard.
+          </p>
+          <div class="menu-actions" style="margin-top: 0.5rem;">
+            <button id="btn-retry-level" class="btn btn-primary" type="button">
+              Retry Level
+            </button>
+            <button id="btn-fail-menu" class="btn btn-secondary" type="button">
+              Back to Menu
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 

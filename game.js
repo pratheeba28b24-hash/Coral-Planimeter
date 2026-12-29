@@ -46,6 +46,10 @@ const completeStats = document.getElementById("complete-stats");
 const btnNextLevel = document.getElementById("btn-next-level");
 const btnReplayLevel = document.getElementById("btn-replay-level");
 const btnCompleteMenu = document.getElementById("btn-complete-menu");
+const failScreen = document.getElementById("fail-screen");
+const failReason = document.getElementById("fail-reason");
+const btnRetryLevel = document.getElementById("btn-retry-level");
+const btnFailMenu = document.getElementById("btn-fail-menu");
 
 const gridBounds = computeGridBounds(GRID_CONFIG, canvas.width, canvas.height);
 
@@ -142,8 +146,15 @@ function setScreen(nextScreen) {
   instructionsScreen.classList.toggle("hidden", nextScreen !== "instructions");
   levelScreen.classList.toggle("hidden", nextScreen !== "levels");
   completeScreen?.classList.toggle("hidden", nextScreen !== "complete");
+  failScreen?.classList.toggle("hidden", nextScreen !== "fail");
   hudOverlay.classList.toggle("hidden", nextScreen !== "playing");
   updateHud();
+}
+
+function triggerFailure(reason) {
+  if (state.screen !== "playing") return;
+  if (failReason) failReason.textContent = reason;
+  setScreen("fail");
 }
 
 function findSpawnPair(level) {
@@ -939,10 +950,37 @@ function updateWheels(dt) {
         g.collapsed = true;
         g.active = false;
         g.regenTimer = 3.0;
+        // Collision failure if either wheel is still standing on the collapsing group
+        const trapped = ["A", "B"].some((id) => {
+          const w = state.wheels[id];
+          return g.cells.some((c) => c.col === w.col && c.row === w.row);
+        });
+        if (trapped) {
+          triggerFailure(`Node trapped on collapsed unstable reef (${g.id}).`);
+          return;
+        }
         showFeedback(`Reef ${g.id} collapsed! Regenerating...`, "#ff7b6b", 2.0);
       }
     }
   });
+
+  // Collision check: moving calcifying barrier striking the planimeter arm
+  const barriers = state.currentLevel.barriers || [];
+  if (barriers.length > 0 && state.screen === "playing") {
+    const a = state.wheels.A;
+    const bNode = state.wheels.B;
+    for (const raw of barriers) {
+      const b = getAnimatedBarrier(raw, state.elapsedTime);
+      if (b.isOpen) continue;
+      if (
+        (a.col === b.col && a.row === b.row && bNode.col === b.col + (b.side === "right" ? 1 : 0) && bNode.row === b.row + (b.side === "bottom" ? 1 : 0)) ||
+        (bNode.col === b.col && bNode.row === b.row && a.col === b.col + (b.side === "right" ? 1 : 0) && a.row === b.row + (b.side === "bottom" ? 1 : 0))
+      ) {
+        triggerFailure("Active tide barrier severed the planimeter arm.");
+        return;
+      }
+    }
+  }
 }
 
 function drawRipples() {
@@ -1467,6 +1505,8 @@ function bindEvents() {
   });
   btnReplayLevel?.addEventListener("click", () => startLevel(state.currentLevel.id));
   btnCompleteMenu?.addEventListener("click", () => setScreen("menu"));
+  btnRetryLevel?.addEventListener("click", () => startLevel(state.currentLevel.id));
+  btnFailMenu?.addEventListener("click", () => setScreen("menu"));
 
   canvas.addEventListener("mousemove", (event) => {
     if (state.screen !== "playing") return;
