@@ -23,6 +23,7 @@ const hudLevelName = document.getElementById("hud-level-name");
 const hudCell = document.getElementById("hud-cell");
 const hudArea = document.getElementById("hud-area");
 const hudTarget = document.getElementById("hud-target");
+const btnWheelToggle = document.getElementById("btn-wheel-toggle");
 
 const menuScreen = document.getElementById("menu-screen");
 const instructionsScreen = document.getElementById("instructions-screen");
@@ -38,6 +39,25 @@ const btnMenu = document.getElementById("btn-menu");
 
 const gridBounds = computeGridBounds(GRID_CONFIG, canvas.width, canvas.height);
 
+function createWheelNode(id, col, row, color) {
+  return {
+    id,
+    col,
+    row,
+    renderX: 0,
+    renderY: 0,
+    facingX: 1,
+    facingY: 0,
+    moving: false,
+    wheelAngle: 0,
+    bumpTimer: 0,
+    bumpDirX: 0,
+    bumpDirY: 0,
+    moveSpeed: 10,
+    color,
+  };
+}
+
 const state = {
   screen: "menu", // "menu" | "instructions" | "levels" | "playing"
   currentLevel: getLevel(1),
@@ -46,20 +66,12 @@ const state = {
   hoveredCell: null,
   selectedCell: null,
   tracePoints: [],
-  player: {
-    col: 2,
-    row: 3,
-    renderX: 0,
-    renderY: 0,
-    facingX: 1,
-    facingY: 0,
-    moving: false,
-    moveProgress: 0,
-    bumpTimer: 0,
-    bumpDirX: 0,
-    bumpDirY: 0,
-    moveSpeed: 10, // higher = snappier interpolation between cells
+  activeWheel: "A", // "A" | "B"
+  wheels: {
+    A: createWheelNode("A", 2, 3, "#ff7b6b"),
+    B: createWheelNode("B", 4, 3, "#2ef2e2"),
   },
+  ripples: [], // visual feedback rings spawned when a wheel moves
 };
 
 // Pre-generated bioluminescent particles (plankton / spores)
@@ -112,43 +124,65 @@ function setScreen(nextScreen) {
   updateHud();
 }
 
-function findSpawnCell(level) {
-  // Prefer a playable tile near the left-center of the grid
-  const preferred = [
-    { col: 2, row: 3 },
-    { col: 3, row: 3 },
-    { col: 1, row: 3 },
+function findSpawnPair(level) {
+  // Prefer two nearby playable cells on row 3
+  const preferredPairs = [
+    [{ col: 2, row: 3 }, { col: 5, row: 3 }],
+    [{ col: 3, row: 3 }, { col: 6, row: 3 }],
+    [{ col: 1, row: 3 }, { col: 4, row: 3 }],
   ];
-  for (const pos of preferred) {
-    if (isPlayableCell(level, pos.col, pos.row)) return pos;
-  }
-  for (let row = 0; row < GRID_CONFIG.rows; row += 1) {
-    for (let col = 0; col < GRID_CONFIG.cols; col += 1) {
-      if (isPlayableCell(level, col, row)) return { col, row };
+  for (const [a, b] of preferredPairs) {
+    if (isPlayableCell(level, a.col, a.row) && isPlayableCell(level, b.col, b.row)) {
+      return [a, b];
     }
   }
-  return { col: 0, row: 0 };
+  const found = [];
+  for (let row = 0; row < GRID_CONFIG.rows && found.length < 2; row += 1) {
+    for (let col = 0; col < GRID_CONFIG.cols && found.length < 2; col += 1) {
+      if (isPlayableCell(level, col, row)) found.push({ col, row });
+    }
+  }
+  return found.length === 2 ? found : [{ col: 0, row: 0 }, { col: 1, row: 0 }];
 }
 
-function resetPlayerToSpawn() {
-  const spawn = findSpawnCell(state.currentLevel);
-  const center = gridCellToCenter(spawn.col, spawn.row, gridBounds);
-  state.player.col = spawn.col;
-  state.player.row = spawn.row;
-  state.player.renderX = center.x;
-  state.player.renderY = center.y;
-  state.player.facingX = 1;
-  state.player.facingY = 0;
-  state.player.moving = false;
-  state.player.moveProgress = 0;
-  state.player.bumpTimer = 0;
+function resetWheelsToSpawn() {
+  const [spawnA, spawnB] = findSpawnPair(state.currentLevel);
+  const centerA = gridCellToCenter(spawnA.col, spawnA.row, gridBounds);
+  const centerB = gridCellToCenter(spawnB.col, spawnB.row, gridBounds);
+
+  Object.assign(state.wheels.A, {
+    col: spawnA.col,
+    row: spawnA.row,
+    renderX: centerA.x,
+    renderY: centerA.y,
+    facingX: 1,
+    facingY: 0,
+    moving: false,
+    wheelAngle: 0,
+    bumpTimer: 0,
+  });
+
+  Object.assign(state.wheels.B, {
+    col: spawnB.col,
+    row: spawnB.row,
+    renderX: centerB.x,
+    renderY: centerB.y,
+    facingX: -1,
+    facingY: 0,
+    moving: false,
+    wheelAngle: 0,
+    bumpTimer: 0,
+  });
+
+  state.activeWheel = "A";
+  state.ripples = [];
 }
 
 function startLevel(levelNumber) {
   state.currentLevel = getLevel(levelNumber);
   state.tracePoints = [];
   state.selectedCell = null;
-  resetPlayerToSpawn();
+  resetWheelsToSpawn();
   setScreen("playing");
 }
 
@@ -188,6 +222,9 @@ function updateHud() {
   }
   if (hudArea) hudArea.textContent = currentArea.toFixed(2);
   if (hudTarget) hudTarget.textContent = state.currentLevel.targetArea.toFixed(2);
+  if (btnWheelToggle) {
+    btnWheelToggle.textContent = `Wheel: ${state.activeWheel}`;
+  }
 }
 
 function drawWaterBackdrop() {
@@ -552,14 +589,27 @@ function drawGridSystem(time) {
   ctx.restore();
 }
 
-function tryMovePlayer(dx, dy) {
+function spawnRipple(x, y, color) {
+  state.ripples.push({ x, y, radius: 14, maxRadius: 42, alpha: 0.75, color });
+}
+
+function toggleActiveWheel() {
+  state.activeWheel = state.activeWheel === "A" ? "B" : "A";
+  const w = state.wheels[state.activeWheel];
+  spawnRipple(w.renderX, w.renderY, w.color);
+  updateHud();
+}
+
+function tryMoveActiveWheel(dx, dy) {
   if (state.screen !== "playing") return;
 
-  const targetCol = state.player.col + dx;
-  const targetRow = state.player.row + dy;
+  const w = state.wheels[state.activeWheel];
+  const other = state.wheels[state.activeWheel === "A" ? "B" : "A"];
+  const targetCol = w.col + dx;
+  const targetRow = w.row + dy;
 
-  state.player.facingX = dx;
-  state.player.facingY = dy;
+  w.facingX = dx;
+  w.facingY = dy;
 
   const inBounds =
     targetCol >= 0 &&
@@ -567,114 +617,201 @@ function tryMovePlayer(dx, dy) {
     targetRow >= 0 &&
     targetRow < GRID_CONFIG.rows;
 
-  if (inBounds && isPlayableCell(state.currentLevel, targetCol, targetRow)) {
-    state.player.col = targetCol;
-    state.player.row = targetRow;
-    state.player.moving = true;
-    state.player.bumpTimer = 0;
+  const occupiedByOther = targetCol === other.col && targetRow === other.row;
+
+  if (
+    inBounds &&
+    !occupiedByOther &&
+    isPlayableCell(state.currentLevel, targetCol, targetRow)
+  ) {
+    w.col = targetCol;
+    w.row = targetRow;
+    w.moving = true;
+    w.bumpTimer = 0;
+
+    const dest = gridCellToCenter(targetCol, targetRow, gridBounds);
+    spawnRipple(dest.x, dest.y, w.color);
   } else {
-    // Subtle bump feedback when hitting a wall or decorative reef tile
-    state.player.bumpTimer = 0.14;
-    state.player.bumpDirX = dx;
-    state.player.bumpDirY = dy;
+    w.bumpTimer = 0.14;
+    w.bumpDirX = dx;
+    w.bumpDirY = dy;
   }
 }
 
-function updatePlayer(dt) {
+function updateWheels(dt) {
   if (state.screen !== "playing") return;
 
-  const p = state.player;
-  const target = gridCellToCenter(p.col, p.row, gridBounds);
-  const lerp = 1 - Math.exp(-p.moveSpeed * dt);
+  ["A", "B"].forEach((id) => {
+    const w = state.wheels[id];
+    const target = gridCellToCenter(w.col, w.row, gridBounds);
+    const lerp = 1 - Math.exp(-w.moveSpeed * dt);
 
-  p.renderX += (target.x - p.renderX) * lerp;
-  p.renderY += (target.y - p.renderY) * lerp;
+    const prevX = w.renderX;
+    const prevY = w.renderY;
 
-  const dist = Math.hypot(target.x - p.renderX, target.y - p.renderY);
-  if (dist < 0.75) {
-    p.renderX = target.x;
-    p.renderY = target.y;
-    p.moving = false;
-  } else {
-    p.moving = true;
-  }
+    w.renderX += (target.x - w.renderX) * lerp;
+    w.renderY += (target.y - w.renderY) * lerp;
 
-  if (p.bumpTimer > 0) {
-    p.bumpTimer = Math.max(0, p.bumpTimer - dt);
+    const stepDist = Math.hypot(w.renderX - prevX, w.renderY - prevY);
+    // Rotate wheel proportionally to distance rolled
+    w.wheelAngle += stepDist * 0.095;
+
+    const remaining = Math.hypot(target.x - w.renderX, target.y - w.renderY);
+    if (remaining < 0.75) {
+      w.renderX = target.x;
+      w.renderY = target.y;
+      w.moving = false;
+    } else {
+      w.moving = true;
+    }
+
+    if (w.bumpTimer > 0) {
+      w.bumpTimer = Math.max(0, w.bumpTimer - dt);
+    }
+  });
+
+  // Update visual feedback ripples
+  for (let i = state.ripples.length - 1; i >= 0; i -= 1) {
+    const r = state.ripples[i];
+    r.radius += 75 * dt;
+    r.alpha -= 1.8 * dt;
+    if (r.alpha <= 0 || r.radius >= r.maxRadius) {
+      state.ripples.splice(i, 1);
+    }
   }
 }
 
-function drawPlayer(time) {
-  if (state.screen !== "playing") return;
+function drawRipples() {
+  state.ripples.forEach((r) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = r.color;
+    ctx.globalAlpha = Math.max(0, r.alpha);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  });
+}
 
-  const p = state.player;
-  const bob = Math.sin(time * (p.moving ? 12 : 3.2)) * (p.moving ? 1.5 : 2.8);
-  const bumpOffset = p.bumpTimer > 0 ? Math.sin((p.bumpTimer / 0.14) * Math.PI) * 6 : 0;
-  const x = p.renderX + p.bumpDirX * bumpOffset;
-  const y = p.renderY + p.bumpDirY * bumpOffset + bob;
-  const angle = Math.atan2(p.facingY, p.facingX);
+function drawPlanimeterArm(time) {
+  const a = state.wheels.A;
+  const b = state.wheels.B;
+  const distPx = Math.hypot(b.renderX - a.renderX, b.renderY - a.renderY);
+  const distCells = distPx / gridBounds.cellSize;
+
+  ctx.save();
+  // Outer glow beam connecting the two wheels
+  ctx.beginPath();
+  ctx.moveTo(a.renderX, a.renderY);
+  ctx.lineTo(b.renderX, b.renderY);
+  ctx.strokeStyle = "rgba(46, 242, 226, 0.3)";
+  ctx.lineWidth = 8;
+  ctx.lineCap = "round";
+  ctx.stroke();
+
+  // Solid planimeter rod
+  ctx.beginPath();
+  ctx.moveTo(a.renderX, a.renderY);
+  ctx.lineTo(b.renderX, b.renderY);
+  ctx.strokeStyle = "#eef9fc";
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  // Subtle animated energy dash along the arm
+  ctx.setLineDash([6, 8]);
+  ctx.lineDashOffset = -time * 24;
+  ctx.strokeStyle = "#2ef2e2";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Midpoint span badge
+  const midX = (a.renderX + b.renderX) / 2;
+  const midY = (a.renderY + b.renderY) / 2;
+  ctx.fillStyle = "rgba(3, 22, 38, 0.85)";
+  ctx.strokeStyle = "rgba(46, 242, 226, 0.5)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(midX - 28, midY - 11, 56, 22, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#eef9fc";
+  ctx.font = "600 10px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`${distCells.toFixed(1)} u`, midX, midY + 0.5);
+  ctx.restore();
+}
+
+function drawWheelNode(w, isActive, time) {
+  const bob = Math.sin(time * (w.moving ? 12 : 3) + (w.id === "B" ? 1.4 : 0)) * (w.moving ? 1.2 : 2);
+  const bumpOffset = w.bumpTimer > 0 ? Math.sin((w.bumpTimer / 0.14) * Math.PI) * 6 : 0;
+  const x = w.renderX + w.bumpDirX * bumpOffset;
+  const y = w.renderY + w.bumpDirY * bumpOffset + bob;
 
   ctx.save();
   ctx.translate(x, y);
 
-  // Subtle floor ring under the player
-  ctx.beginPath();
-  ctx.arc(0, 0, 19 + (p.moving ? Math.sin(time * 16) * 2 : 0), 0, Math.PI * 2);
-  ctx.strokeStyle = p.bumpTimer > 0
-    ? "rgba(255, 123, 107, 0.75)"
-    : "rgba(46, 242, 226, 0.45)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.rotate(angle);
-
-  // Glowing thruster plume when moving
-  if (p.moving) {
-    ctx.fillStyle = "rgba(46, 242, 226, 0.55)";
-    ctx.shadowColor = "#2ef2e2";
-    ctx.shadowBlur = 12;
+  // Active selection halo
+  if (isActive) {
+    const pulse = 22 + Math.sin(time * 6) * 2.5;
     ctx.beginPath();
-    ctx.moveTo(-12, -5);
-    ctx.lineTo(-22 - Math.random() * 5, 0);
-    ctx.lineTo(-12, 5);
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+    ctx.strokeStyle = w.bumpTimer > 0 ? "#ff5252" : w.color;
+    ctx.lineWidth = 2.2;
+    ctx.shadowColor = w.color;
+    ctx.shadowBlur = 14;
+    ctx.stroke();
     ctx.shadowBlur = 0;
   }
 
-  // Submersible / planimeter drone body
-  ctx.fillStyle = "#ff7b6b";
-  ctx.strokeStyle = "#fff1ed";
-  ctx.lineWidth = 2;
-  ctx.shadowColor = "rgba(255, 123, 107, 0.6)";
-  ctx.shadowBlur = 14;
+  // Rotating boundary wheel with spokes
+  ctx.save();
+  ctx.rotate(w.wheelAngle);
+
+  ctx.fillStyle = "rgba(4, 24, 42, 0.92)";
+  ctx.strokeStyle = w.color;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(15, 0);
-  ctx.quadraticCurveTo(6, -12, -10, -9);
-  ctx.lineTo(-14, 0);
-  ctx.lineTo(-10, 9);
-  ctx.quadraticCurveTo(6, 12, 15, 0);
-  ctx.closePath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
-  // Glowing cyan visor / sensor dome
-  ctx.fillStyle = "#2ef2e2";
-  ctx.shadowColor = "#2ef2e2";
-  ctx.shadowBlur = 8;
+  // Wheel spokes (6 radial lines that visibly rotate as the wheel moves)
+  ctx.strokeStyle = "rgba(238, 249, 252, 0.65)";
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5);
+    ctx.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Center hub with node label ("A" or "B")
+  ctx.fillStyle = w.color;
   ctx.beginPath();
-  ctx.arc(4, 0, 5.2, 0, Math.PI * 2);
+  ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Visor specular highlight
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-  ctx.beginPath();
-  ctx.arc(5.5, -1.6, 1.8, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = "#02101d";
+  ctx.font = "800 9px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(w.id, 0, 0.5);
 
   ctx.restore();
+}
+
+function drawBoundaryWheels(time) {
+  if (state.screen !== "playing") return;
+  drawRipples();
+  drawPlanimeterArm(time);
+  drawWheelNode(state.wheels.A, state.activeWheel === "A", time);
+  drawWheelNode(state.wheels.B, state.activeWheel === "B", time);
 }
 
 function renderScene(time) {
@@ -686,7 +823,7 @@ function renderScene(time) {
   drawBubbles(time);
   drawParticles(time);
   drawGridSystem(time);
-  drawPlayer(time);
+  drawBoundaryWheels(time);
 }
 
 function gameLoop(timestamp) {
@@ -696,7 +833,7 @@ function gameLoop(timestamp) {
   state.lastTimestamp = timestamp;
 
   stepPhysics(state, dt);
-  updatePlayer(dt);
+  updateWheels(dt);
   renderScene(state.elapsedTime);
   if (state.screen === "playing") updateHud();
 
@@ -722,6 +859,7 @@ function bindEvents() {
     state.selectedCell = null;
     setScreen("menu");
   });
+  btnWheelToggle?.addEventListener("click", toggleActiveWheel);
 
   canvas.addEventListener("mousemove", (event) => {
     if (state.screen !== "playing") return;
@@ -738,7 +876,15 @@ function bindEvents() {
     const pt = getCanvasPoint(event);
     const cell = pixelToGridCell(pt.x, pt.y, gridBounds);
     if (cell && isPlayableCell(state.currentLevel, cell.col, cell.row)) {
-      state.selectedCell = cell;
+      if (cell.col === state.wheels.A.col && cell.row === state.wheels.A.row) {
+        state.activeWheel = "A";
+        spawnRipple(state.wheels.A.renderX, state.wheels.A.renderY, state.wheels.A.color);
+      } else if (cell.col === state.wheels.B.col && cell.row === state.wheels.B.row) {
+        state.activeWheel = "B";
+        spawnRipple(state.wheels.B.renderX, state.wheels.B.renderY, state.wheels.B.color);
+      } else {
+        state.selectedCell = cell;
+      }
     }
   });
 
@@ -746,6 +892,12 @@ function bindEvents() {
     if (state.screen !== "playing") return;
 
     const key = event.key.toLowerCase();
+    if (key === "tab") {
+      event.preventDefault();
+      toggleActiveWheel();
+      return;
+    }
+
     let dx = 0;
     let dy = 0;
 
@@ -756,7 +908,7 @@ function bindEvents() {
     else return;
 
     event.preventDefault();
-    tryMovePlayer(dx, dy);
+    tryMoveActiveWheel(dx, dy);
   });
 }
 
